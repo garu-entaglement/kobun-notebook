@@ -1,0 +1,189 @@
+<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>古文帖｜単語と常識</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f6f4ed;color:#263b39;font:16px/1.6 system-ui,sans-serif}header{background:#173e3d;color:white}main,.bar{max-width:940px;margin:auto;padding:18px}.bar,.line,nav,.tabs{display:flex;align-items:center;justify-content:space-between;gap:7px}.bar{padding-block:12px}h1,h2,h3,.word{font-family:"Yu Mincho","Hiragino Mincho ProN",serif;letter-spacing:.04em;margin:0}h1{font-size:23px;white-space:nowrap}h1:before{content:'文';background:#ba583c;font:16px serif;padding:4px;margin-right:8px;border:1px solid #e1ac8b}h2{font-size:23px}h3{font-size:20px}button,input,textarea,select{font:inherit;color:inherit;min-width:0}button,select{border:1px solid #dbded5;border-radius:10px;background:#fffefa;padding:8px 10px;font-size:14px;font-weight:600;min-height:46px;cursor:pointer;touch-action:manipulation}button:disabled{opacity:.45;cursor:default}button:active{transform:translateY(1px)}button.on,.primary{background:#185b51;color:white;border-color:#185b51}nav button{background:none;border:none;color:#dbe8de;padding:5px}nav .here{color:#ffd398;border-bottom:2px solid;border-radius:0}
+section,article{background:#fffefa;border:1px solid #dedfd5;padding:18px;border-radius:17px;min-width:0}section{margin:14px 0}p{margin:8px 0}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.tabs{padding:4px;background:#e6e8df;border-radius:13px;margin:12px 0}.tabs button{background:transparent;border:none}.tabs button.on{background:white;color:#185749;box-shadow:0 2px 6px #32403016}.tabs>*,.equal>*{flex:1}.equal{margin-top:8px}.hero{background:#1c4543;color:white;border:0;position:relative;overflow:hidden}.hero small{color:#e8c799}.hero button{background:#ffe4b4;border:0;color:#243c39}.hero .line{flex-wrap:wrap}.hero h2{font-size:28px}.muted,small{font-size:13px;color:#61726a}.tag{font-size:13px;font-weight:bold;letter-spacing:.07em;color:#985136}.sub{border:none;background:none;font-size:13px;padding:4px;color:#465f59}.meter{background:#eaece3;border-radius:6px;overflow:hidden;margin:12px 0;height:6px}.meter i{display:block;height:100%;background:#318270}
+input:not([type=checkbox]),textarea{width:100%;background:white;border:1px solid #aabcb4;border-radius:10px;padding:12px;margin:8px 0;font-size:16px}textarea{resize:vertical}input[type=checkbox]{accent-color:#185b51;width:21px;height:21px;flex:none}details{border-top:1px solid #e2e5dc;padding:9px 0}summary{cursor:pointer;padding:6px 0}summary b{font: bold 19px serif;margin-right:10px}.word{text-align:center;font-size:clamp(26px,6vw,40px);padding:24px 0;overflow-wrap:anywhere}.study{max-width:650px;margin:auto}.wide,.opt{width:100%;margin:5px 0;min-height:52px;font-size:16px}.opt{text-align:left;display:flex;gap:12px;align-items:center}.opt b{background:#f0eee6;padding:2px 9px;border-radius:7px}.answer{display:flex;align-items:center;gap:9px;background:#f3f3eb;margin:8px 0;padding:12px;border-radius:10px;overflow-wrap:anywhere}.good{color:#125844;background:#e7f4e8}.bad{color:#983e23;background:#fcebe3}.foot{margin:18px 0;text-align:center;font:12px system-ui;color:#5e706b}.star{font-size:22px;color:#ae6328}.sticky{position:sticky;bottom:0;background:#fffefa;padding:6px 0 calc(6px + env(safe-area-inset-bottom))}#warn{background:#ffe4b4;color:#642f16;text-align:center}
+@media(max-width:680px){.grid{grid-template-columns:1fr}main,.bar{padding:12px}article,section{padding:14px}.line,.tabs,nav{gap:4px}button{font-size:14px;padding:6px 3px}nav button{font-size:13px}.hero button{padding:8px 14px}.bar{gap:2px}h1{font-size:20px}.opt{padding:10px}.sub{font-size:12px}}@media(max-width:360px){nav button{font-size:12px;padding:3px}.tabs button{font-size:12px}h1:before{display:none}}
+</style><header><div class="bar"><h1>古文帖</h1><nav><button onclick="home()">教材一覧</button><button onclick="analysisView()">全体分析</button><button onclick="settings()">設定</button></nav></div></header><div id="warn"></div><main id="main"></main><div class="foot">古文帖　｜　単語と常識　1.0</div>
+<script>
+"use strict";
+const data=[[["あきらむ", "明らかにする|心を晴らす", 1], ["あく", "満足する|飽きる", 1], ["あくがる", "心が離れる|さまよう", 1], ["あそばす", "お遊びになる|なさる", 1], ["あそぶ", "音楽を楽しむ|遊び興じる", 1], ["あふ", "結婚する|出会う|つり合う|最後まで行う", 1], ["あり", "存在する/いる|暮らす|生きる", 1], ["ありく", "歩き回る|し続ける", 1], ["いむ", "忌み避ける|嫌う", 1], ["いらふ", "返事をする/答える|応対する", 1], ["うしろみる", "世話をする|後見する", 1], ["うつろふ・うつらふ", "移る|色あせる/色が変わる|心変わりする", 1], ["おきつ", "取り決める|指図する", 1], ["おくる", "先立たれる|後に残る|劣る", 1], ["おこす", "こちらによこす|送ってくる", 1], ["おこたる", "病気がよくなる|油断する|中断する", 1], ["おこなふ", "仏道修行をする|執り行う", 1], ["おどろく", "目を覚ます|気づく|驚く", 1], ["おはす", "いらっしゃる|おありになる", 1], ["おほす", "おっしゃる|命令する", 1], ["おぼす", "お思いになる|ご心配になる", 1], ["おほとのごもる", "お休みになる/お眠りになる", 1], ["おぼゆ", "自然に思われる/思われる|思い出される|似ている", 2], ["およすく", "大人びる|成長する|地味になる", 2], ["かこつ", "不平を言う|口実にする", 2], ["かしづく", "大切に育てる|大切に世話をする", 2], ["かづく", "頭にかぶる|褒美をいただく|褒美を与える|水に潜る", 2], ["かる", "離れる|疎遠になる|枯れる|涸れる", 2], ["きこしめす", "お聞きになる|召し上がる|お治めになる", 2], ["きこゆ", "聞こえる|評判になる|申し上げる|理解できる", 2], ["ぐす", "連れる|伴う|備わる", 2], ["こうず", "疲れる|困る", 2], ["こころう", "理解する|心得る|承知する", 2], ["こころゆく", "満足する/気が晴れる", 2], ["ごらんず", "ご覧になる", 2], ["さはる", "妨げになる|差し支える", 2], ["さぶらふ", "お仕えする|ございます|控えている", 2], ["さり（然り）", "そうだ/そのとおりだ", 2], ["さる（去る）", "離れる|時期が来る|避ける", 2], ["したたむ", "整える|処理する|書き記す", 2], ["しのぶ", "隠れる|耐える|人目を避ける|懐かしむ", 2], ["しほたる", "涙にぬれる|びしょぬれになる", 2], ["しろしめす", "ご存じである|お治めになる", 2], ["すさぶ", "気の向くままにする|勢いが衰える", 2], ["すまふ", "抵抗する|断る|争う", 3], ["そうす", "天皇に申し上げる", 3], ["たてまつる", "差し上げる|申し上げる|お召しになる|お乗りになる|召し上がる", 3], ["たのむ", "頼りにする|期待する|頼りにさせる", 3], ["たばかる", "工夫する|だます|計画する", 3], ["たふ", "我慢する/耐える|能力がある/できる", 3], ["たまふ", "くださる|なさる|させていただく", 3], ["たゆむ", "油断する|気を緩める|怠る", 3], ["つかうまつる", "お仕えする|いたす", 3], ["つつむ", "遠慮する|隠す|気が引ける", 3], ["てうず", "懲らしめる|調伏する", 3], ["ときめく", "寵愛を受ける|時流に乗って栄える", 3], ["とぶらふ", "訪れる|見舞う|弔う", 3], ["ながむ", "物思いにふける|長雨が降り続く|詩歌を口ずさむ", 3], ["なやむ", "病気になる|苦しむ", 3], ["ならふ", "慣れる/なじむ|学ぶ|まねる", 3], ["にほふ", "美しく輝く|美しく咲く|香りがする", 3], ["ねぶ", "大人びる|年を取る", 3], ["ねんず", "我慢する|祈る", 3], ["ののしる", "大声で騒ぐ|評判になる|盛んである", 3], ["はつ", "終わる|死ぬ|すっかりし終える", 3], ["はべり", "お仕えする|ございます|おります", 3], ["まうく", "用意する|手に入れる|設ける", 4], ["まかる", "退出する|参る|死ぬ", 4], ["まどふ・まとふ", "途方に暮れる|迷う|ひどく慌てる", 4], ["まねぶ", "まねる|そのまま伝える|学ぶ", 4], ["まもる・まぼる", "じっと見つめる/見つめる|世話をする|守る", 4], ["まゐる", "参上する/伺う|差し上げる|召し上がる|申し上げる", 4], ["みる", "見る/理解する|結婚する/契る|世話をする|経験する", 4], ["むすぶ", "すくい上げる|結ぶ|できる", 4], ["めす", "お呼びになる|召し上がる|お召しになる|お乗りになる", 4], ["めづ", "愛する/ほめる|心をひかれる/感心する/感嘆する", 4], ["もてなす", "振る舞う|取り扱う|世話をする", 4], ["ものす", "いる|行く|来る|する|言う", 4], ["やすらふ", "ためらう|立ち止まる|休む", 4], ["やつる", "みすぼらしくなる|質素な姿になる", 4], ["やむ", "終わる|中止する|やめる", 4], ["やる", "行かせる|送り届ける|気を晴らす|最後までする", 4], ["よばふ", "呼び続ける|求婚する", 4], ["わく", "区別する|判断する|理解する", 4], ["わたる", "移動する|いらっしゃる|ずっと続ける", 4], ["わづらふ", "苦労する|病気になる|するのに困る", 4], ["わぶ", "つらく思う|困る|落ちぶれる", 4], ["ゐる", "座る/すわる|いる|連れる|率いる", 4], ["あいなし", "おもしろくない|筋が通らない|むやみだ", 5], ["あさまし", "驚きあきれるばかりだ|情けない", 5], ["あし", "悪い|下手だ|身分が低い", 5], ["あたらし", "惜しい/もったいない|すばらしい", 5], ["あぢきなし", "つまらない|どうにもならない", 5], ["あなづらはし", "軽く見られそうだ|気が置けない", 5], ["あへなし", "あっけない|どうしようもない", 5], ["あやし", "不思議だ|身分が低い|粗末だ", 5], ["あらまほし", "理想的だ|望ましい", 5], ["ありがたし", "めったにない|生きにくい|すばらしい", 5], ["いとほし", "かわいそうだ/気の毒だ|かわいい", 5], ["いはけなし・いわけなし", "幼い/あどけない", 5], ["いふかひなし", "どうしようもない|言っても無駄だ|幼い", 5], ["いぶせし", "気が晴れない|うっとうしい|気がかりだ", 5], ["いまめかし", "現代風だ|華やかだ", 5], ["いみじ", "すばらしい|ひどい|程度が甚だしい", 5], ["うし", "つらい|いやだ", 5], ["うしろめたし", "気がかりだ|後ろ暗い", 5], ["うつくし", "かわいらしい/かわいい/いとしい|美しい", 5], ["おとなし", "大人びている|思慮分別がある|年配だ", 5], ["おどろおどろし", "大げさだ|気味が悪い|ものものしい", 5], ["おぼけなし", "身の程知らずだ|恐れ多い", 5], ["おぼつかなし", "はっきりしない|気がかりだ|待ち遠しい", 5], ["おもしろし", "趣がある|心が晴れる|楽しい", 6], ["かごとがまし", "言い訳めいている|恨みがましい", 6], ["かしこし", "恐れ多い|すばらしい|賢い|好都合だ", 6], ["かたし", "難しい|めったにない|堅い", 6], ["かたじけなし", "恐れ多い|ありがたい|恥ずかしい", 6], ["かたはらいたし", "見苦しい|気の毒だ|恥ずかしい", 6], ["かどかどし", "才能がある|とげとげしい", 6], ["かなし", "いとしい|悲しい", 6], ["かひなし", "効果がない/無駄だ|どうにもならない", 6], ["くちをし", "残念だ|物足りない", 6], ["けし", "普通と違う|奇妙だ", 6], ["こころぐるし", "気の毒だ|心配だ", 6], ["こころづきなし", "気に入らない|不愉快だ", 6], ["こころにくし", "奥ゆかしい|上品だ", 6], ["こころもとなし", "気がかりだ|待ち遠しい|はっきりしない", 6], ["こちたし", "大げさだ|人のうわさがうるさい|わずらわしい", 6], ["ことごとし", "大げさだ|仰々しい", 6], ["さうざうし", "物足りない|寂しい", 6], ["さうなし", "並ぶものがない|ためらわない|たやすい", 6], ["さかし", "賢い|しっかりしている|利口ぶっている", 6], ["さがなし", "意地が悪い|口やかましい|いたずらだ", 6], ["しどけなし", "だらしない|無造作だ|くつろいでいる", 6], ["しるし・しろし", "はっきりしている/明白だ|予想どおりだ", 6], ["すきずきし", "好色だ|風流を好む", 7], ["すごし", "ぞっとする|もの寂しい|すばらしい", 7], ["すさまじ", "興ざめだ|殺風景だ|ひどい", 7], ["せむかたなし", "どうしようもない", 7], ["そこはかとなし", "とりとめがない|どこということもない", 7], ["たいだいし", "不都合だ|もってのほかだ", 7], ["つきづきし", "似つかわしい|ふさわしい", 7], ["つらし", "薄情だ|恨めしい|つらい", 7], ["ところせし", "窮屈だ|大げさだ|威厳がある", 7], ["とし", "速い|鋭い|すぐれている", 7], ["ともし", "乏しい|うらやましい|珍しい", 7], ["なつかし", "親しみが持てる|心がひかれる", 7], ["なまめかし", "優美だ|若々しい|みずみずしい", 7], ["なめし", "無礼だ/失礼だ", 7], ["になし", "またとない|すばらしい", 7], ["ねたし", "悔しい|腹立たしい|しゃくに障る", 7], ["はかなし", "頼りない|ちょっとした|むなしい", 7], ["はかばかし", "はっきりしている|しっかりしている|役に立つ", 7], ["はしたなし", "きまりが悪い|中途半端だ|無遠慮だ", 7], ["はづかし", "相手が立派で気後れする|恥ずかしい", 7], ["ひがひがし", "ひねくれている|間違っている", 7], ["びんなし", "不都合だ|気の毒だ|具合が悪い", 7], ["まさなし", "不都合だ|みっともない", 7], ["またし・まったし", "完全だ|無事だ", 8], ["またなし", "この上ない|ほかにない", 8], ["むくつけし", "気味が悪い|無骨だ", 8], ["むつかし", "不快だ|わずらわしい/面倒だ|気味が悪い", 8], ["めざまし", "気にくわない|すばらしい", 8], ["めづらし", "見慣れない|すばらしい|珍しい", 8], ["めでたし", "すばらしい|喜ばしい", 8], ["めやすし", "見苦しくない|感じがよい", 8], ["やさし", "恥ずかしい|優美だ|けなげだ", 8], ["やむごとなし", "高貴だ|格別だ|捨てておけない", 8], ["やるかたなし", "どうしようもない|この上ない", 8], ["ゆかし", "知りたい|見たい|聞きたい|心がひかれる", 8], ["ゆくりなし", "突然だ|思いがけない", 8], ["ゆゆし", "不吉だ|恐ろしい|すばらしい|甚だしい", 8], ["よしなし", "理由がない|つまらない|関係がない", 8], ["よろし", "悪くない|普通だ|まずまずだ", 8], ["らうがはし", "乱雑だ|騒がしい|無礼だ", 8], ["らうたし", "かわいらしい|いとしい", 8], ["らうらうじ", "洗練されている|上品だ|巧みだ", 8], ["わびし", "つらい|もの寂しい|困ったことだ", 8], ["わりなし", "道理に合わない|どうしようもない|耐えがたい|ひどく", 8], ["わろし", "よくない|見劣りする", 8], ["をかし", "趣がある/趣深い|おもしろい/面白い|美しい|おかしい", 8], ["あからさまなり", "ほんのしばらくだ|急だ", 9], ["あだなり", "浮気だ|むなしい|はかない", 9], ["あてなり", "高貴だ|上品だ", 9], ["あながちなり", "無理やりだ/強引だ|ひたむきだ", 9], ["あやにくなり", "あいにくだ|意地が悪い", 9], ["あらはなり", "丸見えだ|明らかだ", 9], ["いうなり", "優美だ|すぐれている", 9], ["いかなり", "どのようだ|どういうわけだ", 9], ["いたづらなり", "無駄だ|むなしい|何もすることがない", 9], ["うちつけなり", "突然だ|軽率だ", 9], ["えんなり", "優美だ|なまめかしい", 9], ["おいらかなり", "おっとりしている|穏やかだ", 9], ["おぼろけなり・おぼろげなり", "並一通りだ|並大抵ではない", 9], ["おろかなり", "おろそかだ|いい加減だ|言い尽くせない", 9], ["かたくななり", "頑固だ|無骨だ|教養がない", 9], ["きよらなり", "この上なく美しい|華麗だ", 9], ["けうなり", "珍しい|とんでもない", 10], ["けざやかなり", "はっきりしている|際立っている", 10], ["ことなり", "異なっている|格別だ", 10], ["こまやかなり", "色が濃い|情が深い|細かい", 10], ["さらなり", "言うまでもない", 10], ["すくよかなり・すぐよかなり", "しっかりしている|生真面目だ|無愛想だ", 10], ["すずろなり", "あてもない|思いがけない|むやみだ", 10], ["せちなり", "切実だ|ひたすらだ|重要だ", 10], ["つれづれなり", "退屈だ|もの寂しい", 10], ["とみなり", "急だ|突然だ", 10], ["なかなかなり", "中途半端だ|かえってしない方がよい", 10], ["なのめなり", "平凡だ|いい加減だ", 10], ["なほざりなり", "おろそかだ|いい加減だ|あっさりしている", 10], ["ねんごろなり", "熱心だ|親密だ|丁寧だ", 10], ["まめなり", "誠実だ|実用的だ|真面目だ", 10], ["みそかなり", "ひそかだ|人目を忍ぶ", 10], ["むげなり", "ひどい|全くだ|身分が低い", 10], ["あいぎゃう", "かわいらしさ/愛嬌", 11], ["あや", "模様|言葉の技巧|道理", 11], ["あらまし", "予定/計画|希望/予想|おおよそ", 11], ["あるじ", "主人|もてなし", 11], ["い", "眠り/睡眠", 11], ["いそぎ", "準備|急ぐこと", 11], ["いろ", "色彩|顔色|恋愛|風情", 11], ["うつつ", "現実|正気", 11], ["うへ", "帝|身分の高い女性|上部", 11], ["おと", "うわさ|便り|音", 11], ["おほかた", "大部分|一般|そもそも", 11], ["おほやけ", "朝廷|天皇|公のこと", 11], ["おもて", "顔|表面|面目", 11], ["かげ", "光|姿|面影|影", 11], ["かた", "方向|方法|人|方面", 11], ["かたち", "容貌|美人|形", 11], ["かたへ", "片方|仲間|そば", 11], ["きは", "身分|限度|境目", 12], ["くもゐ", "宮中|空|遠い所", 12], ["けしき", "様子|表情|意向|風景", 12], ["こころ", "気持ち|思慮|趣|意味", 12], ["こと", "出来事|言葉|琴", 12], ["ことわり・ことわりなり", "道理|当然だ", 12], ["ざえ", "学問の才能|芸能の才能", 12], ["しな", "身分|種類|品格", 12], ["すべ", "方法/手段", 12], ["せうそこ・せうそく", "手紙|訪問の取り次ぎ|知らせ", 12], ["そのかみ", "その当時/昔", 12], ["たづき", "手段|手がかり|頼り", 12], ["ちぎり", "約束|男女の縁|宿縁", 12], ["ついで", "順序|機会", 12], ["つとめて", "早朝|翌朝", 12], ["つゆ", "露|涙|少しも", 12], ["て", "筆跡|手段|演奏法", 12], ["としごろ", "長年|年齢", 12], ["なさけ", "思いやり|風流心|男女の情", 13], ["はらから", "兄弟姉妹/同胞", 13], ["ひがこと・ひがごと", "間違い|悪事", 13], ["ふみ", "手紙|書物|漢詩", 13], ["ふるさと", "旧都|以前住んだ所|生まれ故郷|実家", 13], ["ほい・ほんい", "本来の望み/本意|出家の志", 13], ["ほだし", "束縛|出家の妨げ", 13], ["みち", "道路|専門分野|道理|政治", 13], ["みやび", "都会風の優雅さ/風雅", 13], ["やう", "様子|方法|理由|形式", 13], ["ゆゑ", "理由|由緒|風情", 13], ["よ", "世間|時代|男女の仲|一生", 13], ["よし", "理由|方法|趣|事情", 13], ["よすが", "頼りにするもの|身を寄せる所|縁", 13], ["よろこび", "喜び|お礼|昇進", 13], ["よろづ", "万事|すべて|さまざま", 13], ["れい", "いつも/普通|先例", 13], ["をこ・をこなり", "愚かだ/ばかげたこと", 13], ["あまた", "たくさん/数多く/多く", 14], ["いかが", "どのように|どうして|どうして〜かいや〜ない", 14], ["いかで", "どのようにして|なぜ|なんとかして", 14], ["いたく・いたう", "ひどく/たいそう|それほど", 14], ["いつしか", "早くも|いつの間にか|早く", 14], ["いとど", "ますます/いっそう", 14], ["うたて", "いやなことに|ますます|異様に", 14], ["え〜ず", "できない/〜できない", 14], ["おのづから", "自然に|偶然|ひょっとすると", 14], ["かく・かう", "こう/このように", 14], ["かけて", "心にかけて|少しも", 14], ["かたみに", "互いに/交互に", 14], ["かつ", "一方では|すぐに|少しずつ", 14], ["かまへて", "ぜひとも|決して|心して", 14], ["けに", "いっそう|特に", 14], ["げに", "本当に/なるほど", 14], ["さ", "そう/そのように", 14], ["さすがに", "そうはいっても|やはり", 14], ["さだめて", "きっと/必ず", 14], ["さて", "そのままで|それ以外|ところで", 14], ["さも", "そのようにも|いかにも", 15], ["さらに", "新たに|決して", 15], ["すなはち", "すぐに|そのまま|つまり", 15], ["せめて", "無理に|ひどく|少なくとも", 15], ["そこら", "たくさん|たいそう", 15], ["たえて", "全く|少しも", 15], ["ただ", "直接|すぐに|ひたすら|ほんの", 15], ["な〜そ", "〜するな/〜してくれるな", 15], ["なでふ", "どうして|どのような|何という", 15], ["など", "なぜ/どうして|どうして〜かいや〜ない", 15], ["なべて", "一般に|一面に|普通に", 15], ["なほ", "やはり|さらに|依然として", 15], ["ひねもす・ひねもすに", "一日中/終日", 15], ["まだき", "早くも|時期が来ないうちに", 15], ["むべ・うべ", "なるほど/もっともだ", 15], ["やうやう・やうやく", "次第に/だんだん|ようやく", 15], ["やがて", "そのまま|すぐに|ほかならぬ", 15], ["やをら・やはら", "そっと/静かに|おもむろに", 15], ["ゆめ", "決して|必ず", 15], ["よに", "実に/たいそう|決して", 15], ["よも〜じ", "まさか〜ないだろう", 15], ["わざと", "わざわざ|正式に|特に", 15], ["をさをさ", "ほとんど|しっかりと", 15], ["あはれ・あはれなり", "しみじみとした趣/感動|しみじみと心に響く|かわいそうだ", 16], ["いで", "さあ|さて|いや", 16], ["いざ", "さあ|さあ行こう", 16], ["さるは", "そうはいっても|実は|というのも", 16], ["されば", "だから|それならば|やはり", 16], ["えならず", "なんとも言えないほどすばらしい", 16], ["かずならず", "取るに足りない/物の数に入らない", 16], ["さりぬべし", "適当だ|そうなるに違いない", 16], ["とあり", "ああだ/あのようだ", 16], ["ねをなく", "声を上げて泣く", 16], ["ひとやりならず", "自分のせいだ/自ら望んだことだ", 16], ["われか", "自分のことか|正気を失っている", 16]], [["垣間見（かいまみ）", "垣や物のすき間から人の姿をのぞくこと", 17], ["懸想文（けさうぶみ）", "恋心を伝える手紙", 17], ["よばふ", "男が女に求婚し通うこと", 17], ["契る・語らふ", "男女が親密な関係を結ぶこと", 17], ["逢坂の関", "「逢ふ」を響かせ男女の出会いを暗示する地名", 17], ["後朝（きぬぎぬ）", "男女が共寝した翌朝の別れ", 17], ["通ふ", "男が妻や恋人のもとを訪れ続けること", 17], ["所顕し（ところあらはし）", "結婚を周囲に披露する宴", 17], ["片敷く", "一人で袖を敷いて寂しく寝ること", 17], ["音無し", "相手からの便りが途絶えていること", 17], ["相具す・相住む", "男女が連れ添って暮らすこと", 17], ["色好み", "恋愛や風流の道に通じた人", 17], ["男女についていう「世」", "夫婦や恋人どうしの仲", 17], ["離る（かる）", "男が女のもとに通わなくなること", 17], ["うらむ・ねたむ", "相手の心変わりなどに嫉妬すること", 17], ["新枕（にひまくら）", "初めて男女が共寝すること", 17], ["妻・夫（つま）", "男女どちらの配偶者にも使う呼び名", 18], ["せ", "女性から見た兄弟や愛する男性", 18], ["いも", "男性から見た姉妹や愛する女性", 18], ["せうと・いもうと", "男きょうだいと女きょうだいの呼び分け", 18], ["おと", "年下のきょうだい", 18], ["はらから", "母を同じくするきょうだい", 18], ["「〜の女」の女", "その人の娘", 18], ["祖父母を表す「おぢ・おば」", "親の親に当たる人", 18], ["をぢ・をば", "親の兄弟や姉妹", 18], ["翁（おきな）", "年を取った男性", 18], ["嫗（おうな）", "年を取った女性", 18], ["産養（うぶやしなひ）", "出産後に子の成長を願う祝い", 18], ["五十日の祝（いかのいはひ）", "生後五十日を祝う行事", 18], ["袴着（はかまぎ）", "子が初めて袴を着ける儀式", 18], ["元服・初冠", "男子が成人して冠などを着ける儀式", 18], ["裳着（もぎ）", "貴族の女子が初めて裳を着ける成人儀礼", 18], ["四十の賀", "数え年四十歳の長寿の祝い", 18], ["中陰", "死後四十九日までの期間", 18], ["年忌", "命日を節目に行う追善の法要", 18], ["服喪", "近親者の死を悼み一定期間身を慎むこと", 18], ["帝・内裏（人を指す場合）", "天皇", 19], ["中宮・皇后", "天皇の正式な后", 19], ["女御・更衣", "皇后より下位の天皇のきさき", 19], ["親王・内親王", "皇族の男子と女子に与えられる称号", 19], ["東宮・春宮", "次の天皇となる皇太子", 19], ["斎宮・斎院", "伊勢や賀茂の神に奉仕する未婚の皇女など", 19], ["上皇・法皇", "退位した天皇とそのうち出家した人", 19], ["女院", "皇太后などに与えられた院号を持つ女性", 19], ["宮（人の敬称）", "皇族などに用いる尊称", 19], ["内裏（場所）", "天皇の住まいである宮中", 19], ["紫宸殿", "即位などの公的儀式を行う正殿", 19], ["清涼殿", "平安中期に天皇が日常を過ごした御殿", 19], ["弘徽殿", "有力な后妃の住まいとして知られる殿舎", 19], ["藤壺", "飛香舎の別名で藤を植えた庭にちなむ御殿", 19], ["梨壺の五人", "後撰和歌集の撰進に当たった歌人たち", 19], ["局（つぼね）", "宮仕えする女性などに割り当てられた部屋", 19], ["中宮職", "中宮の身の回りの事務を扱う役所", 19], ["〜院", "退位後の天皇やその御所などを示す呼称", 19], ["入内（じゅだい）", "后妃となる女性が宮中に入ること", 20], ["出仕", "宮中などに勤めに出ること", 20], ["参内", "宮中へ出向くこと", 20], ["候ふ・侍り", "高貴な人のそばでお仕えすること", 20], ["ゐざる・あざる", "座ったまま膝で体をずらすこと", 20], ["奏す", "天皇や上皇に申し上げること", 20], ["啓す", "中宮や皇太子などに申し上げること", 20], ["行幸・御幸", "天皇や上皇などの外出", 20], ["行啓", "皇后や皇太子などの外出", 20], ["おほやけ", "朝廷という公的な権力", 20], ["世を治むの「世」", "政治や天下", 20], ["勅・宣", "天皇から出された命令", 20], ["晴れと褻", "公的な場と普段の私的な場", 20], ["時めく", "権力者の寵愛を受け栄えること", 20], ["のぼる（地方から）", "都へ向かうこと", 20], ["里", "宮中に対する自宅や実家", 20], ["宿直（とのゐ）", "宮中などに泊まり夜間の務めをすること", 20], ["摂政・関白", "天皇を代行または補佐して政治を行う重職", 21], ["太政官", "国政全般を統括した中央官庁", 21], ["蔵人所", "天皇の機密や文書を扱う役所", 21], ["殿上人", "昇殿を許された廷臣", 21], ["地下（ぢげ）", "殿上の間に上がることを許されない人", 21], ["大殿", "身分の高い大臣などへの敬称", 21], ["職事（しきじ）", "天皇の側近として働く蔵人", 21], ["受領", "任国で行政の実務を担う国司の長", 21], ["大弐（だいに）", "大宰府の次官", 21], ["内舎人・舎人・随身", "高貴な人に仕え身辺を守る警護役", 21], ["従者", "供人として主人に従う人", 21], ["前駆（ぜんく）", "行列の先頭で道を開く供の者", 21], ["滝口の武士", "宮中の警護に当たる武士", 21], ["式部・馬頭", "女房名の由来にもなる官職名", 21], ["きみ・あそん", "貴族の人物に添える敬称", 21], ["童殿上", "元服前の少年が殿上に出入りすること", 21], ["雑色", "雑用や使い走りを担う下級の役人", 21], ["女房", "宮中や貴族の家で仕える女性", 22], ["宮の御方", "中宮などに仕える女房を指す表現", 22], ["斎院の御方", "斎院に仕える女房を指す表現", 22], ["内侍", "天皇のそばで伝達などを担当する女官", 22], ["上臈・中臈・下臈", "女房などの序列を示す区分", 22], ["命婦・御達", "上達部などに仕える上級女房の呼称", 22], ["おもと", "女房などへの呼びかけに使う敬称", 22], ["女官", "宮中の職務に就く女性", 22], ["女童（めのわらは）", "雑用をする少女", 22], ["乳母（めのと）", "子に乳を与え養育する女性", 22], ["殿・主", "貴族の家の主人を指す呼び方", 22], ["北の方", "身分の高い男性の正妻", 22], ["公達（きんだち）", "貴族の子弟や若い貴公子", 22], ["若君", "幼い貴族の男子", 22], ["寝殿", "貴族の邸宅の中心となる建物", 23], ["対の屋", "寝殿の左右などに置かれる別棟", 23], ["御階（みはし）", "宮殿や貴族の邸宅の階段", 23], ["階隠の間", "屋根をかけた階段に面した一間", 23], ["御荘（みさう）", "寺社や貴族の私有地または大嘗祭用の田地", 23], ["しつらひ", "室内の調度を整え飾ること", 23], ["遣戸（やりど）", "横に滑らせて開閉する戸", 23], ["格子（かうし）", "細い木材を縦横に組んだ建具", 23], ["蔀（しとみ）", "格子の裏に板を張り上げ下げする建具", 23], ["障子（さうじ）", "部屋の仕切りに使う建具の総称", 23], ["長押（なげし）", "柱と柱を横につなぐ建築部材", 23], ["御簾（みす）", "室内を隠すために垂らすすだれ", 23], ["几帳（きちゃう）", "台に立てた柱に布を垂らす移動式の仕切り", 23], ["御帳台", "高貴な人が使う帳を巡らせた寝所", 23], ["母屋と廂", "建物の中心部とそれを囲む外側の空間", 23], ["簀子（すのこ）", "廂の外側の板張りの縁", 23], ["渡殿（わたどの）", "建物どうしをつなぐ廊下", 23], ["透垣（すいがい）", "すき間から向こうが見える垣根", 23], ["切掛（きりかけ）", "板を並べて作る垣", 23], ["築地（ついぢ）", "土を突き固めて作る塀", 23], ["遣水（やりみづ）", "庭に水を引き込んだ人工の流れ", 23], ["装束", "身につける衣服やその取り合わせ", 24], ["束帯", "男性貴族が公の場で着る正装", 24], ["唐衣・裳", "女房の正装で上に羽織る短い衣と腰につけるもの", 24], ["直衣・狩衣", "男性貴族の平常着や略装", 24], ["直垂（ひたたれ）", "武士の装いにもなった上下の衣服", 24], ["冠・烏帽子", "成人した男性が頭につけるもの", 24], ["袿・小袿", "貴族女性が日常などに用いる上着", 24], ["単（ひとへ）", "裏地をつけずに仕立てる衣", 24], ["懐紙（たたうがみ）", "ふところに入れて携帯する紙", 24], ["挿頭（かざし）", "冠や髪に飾る花や枝", 24], ["打出（うちいで）", "御簾の下などから衣の裾や袖を見せる装い", 24], ["禁色", "位階などで着用が制限された色", 24], ["砧（きぬた）", "布を打って柔らかくするための台", 24], ["高坏（たかつき）", "脚の高い食器や供物台", 24], ["脇息（けふそく）", "座って肘をもたせかける調度", 24], ["炭櫃・火桶", "暖を取るために炭火を入れる器", 24], ["大殿油（おほとなぶら）", "宮中や貴人の御前を照らす灯火", 24], ["銚子・瓶子", "酒を注いだり入れたりする器", 24], ["円座（わらうだ）", "わらなどを編んだ丸い敷物", 24], ["火熨斗", "布のしわを熱で伸ばす道具", 24], ["泔坏（ゆするつき）", "髪の手入れに使う米のとぎ汁を入れる器", 24], ["薫物・伏籠", "香をたいて衣に香りを移すための香料や籠", 24], ["御輿（みこし）", "人が肩などで担ぐ高貴な人の乗り物", 24], ["牛車（ぎっしゃ）", "牛に引かせて貴族が移動する車", 24], ["白馬節会", "正月七日に青馬を見て邪気を払う宮中行事", 25], ["端午節会", "五月五日に菖蒲などで邪気を払う行事", 25], ["重陽節会", "九月九日に菊を用いて長寿を願う行事", 25], ["新嘗祭", "天皇がその年の新穀を神に供え自らも食べる祭り", 25], ["豊明節会", "新嘗祭の翌日に催す宴", 25], ["大嘗会", "即位した天皇が初めて行う新嘗の大祭", 25], ["小忌（をみ）", "神事に奉仕する際に身を清め慎むこと", 25], ["葵祭", "賀茂の社の祭りで行列や車争いで知られる行事", 25], ["御仏名", "年末に仏の名を唱え罪を懺悔する法会", 25], ["荷前（のさき）", "年末に歴代天皇などの陵墓に供物を奉る儀式", 25], ["追儺（ついな）", "大晦日に鬼を追い払う儀式", 25], ["除目（ぢもく）", "主に春と秋に官職を任命する儀式", 25], ["四方拝", "元日の早朝に天皇が諸方を拝する儀式", 25], ["上巳", "三月三日に水辺の祓いなどをする節日", 25], ["賀茂競馬", "五月五日に上賀茂神社で行う馬の競技", 25], ["七夕", "七月七日に星を祭り技芸の上達を願う行事", 25], ["鵲の橋", "七夕に天の川を渡るために鳥が作るとされる橋", 25], ["仲秋の名月", "陰暦八月十五日の月", 25], ["やまとうた", "日本語で詠む和歌", 26], ["真名（まな）", "仮名に対して用いる漢字の呼び名", 26], ["歌合", "左右に分かれ詠んだ歌の優劣を競う催し", 26], ["当座の歌", "その場で出された題で即興で詠む歌", 26], ["返しの歌", "相手から贈られた歌に対する返答の歌", 26], ["連歌", "長句と短句を交互に詠み継ぐ文芸", 26], ["歌枕", "和歌で特定のイメージを伴って詠まれる名所", 26], ["遊び（管絃）", "楽器を奏で音楽を楽しむこと", 26], ["手習ひ", "文字を書く練習や慰みに筆を走らせること", 26], ["物合", "左右に分かれて持ち寄った物を比べる催し", 26], ["雛遊び", "人形や小道具で暮らしをまねる遊び", 26], ["風流を表す「色」", "物事の趣を解する洗練された心", 26], ["望月（もちづき）", "陰暦十五日ごろの満月", 27], ["十六夜（いざよひ）", "十六日の夜に少し遅れて昇る月", 27], ["立待月", "月を立って待つとされる十七日夜の月", 27], ["居待月", "座って月の出を待つ十八日夜の月", 27], ["寝待月", "横になって月の出を待つ十九日夜の月", 27], ["更待月", "夜が更けるまで待つ二十日夜の月", 27], ["有明月", "夜明けになっても空に残る月", 27], ["晦日（つごもり）", "陰暦の月の最終日", 27], ["無常", "世のすべては移り変わり続けるという見方", 28], ["憂き世", "つらく苦しみの多い現世", 28], ["世を背く", "俗世を捨て出家すること", 28], ["聖（ひじり）", "修行を積んだ徳の高い僧", 28], ["前世", "今の生を受ける前の世", 28], ["現世", "今生きているこの世", 28], ["後世（ごせ）", "死んだ後の世", 28], ["西方浄土", "阿弥陀仏がいるとされる極楽世界", 28], ["菩提", "迷いを離れた悟りの境地", 28], ["本意（出家の文脈）", "かねてからの出家や往生への願い", 28], ["蓮の台", "極楽に往生した者が座るとされる蓮の花", 28], ["宿世（すくせ）", "前世の因縁によって定まる運命", 28], ["道心", "仏道に向かい悟りを求める心", 28], ["行ふ（仏道）", "仏に仕え勤行や修行をすること", 28], ["物の怪", "人に取りついて病苦などをもたらす霊", 28], ["加持", "病や災いを除くために祈ること", 28], ["験者（げんざ）", "祈祷で霊験を示す修行者", 28], ["初瀬に籠る", "長谷寺などに泊まり込んで祈願すること", 28], ["草庵", "世を離れた人などが暮らす質素な小屋", 28], ["閼伽棚", "仏に供える水や花を置く棚", 28], ["陰陽師", "暦や天文や占いを専門とする人", 29], ["十二支", "子・丑・寅など時刻や方角にも用いる十二の符号", 29], ["十干", "甲・乙・丙などからなる十の符号", 29], ["庚申待ち", "三尸の虫が天に報告しないよう夜を明かす習俗", 29], ["物忌", "災いを避けるため外出や人との接触を慎むこと", 29], ["方塞がり", "忌むべき方角に神がいて進めないこと", 29], ["方違へ", "不吉な方角を避けるため別の場所に泊まること", 29], ["厄年", "災いを受けやすいと考えられた年齢", 29], ["夢", "神仏の告げや予兆と考えられた睡眠中の体験", 29], ["夢合はせ", "夢の内容から吉凶を判断すること", 29], ["占（うら）", "兆しから将来の吉凶を判断すること", 29], ["相人（さうにん）", "顔つきなどから人の運命を判断する人", 29]]], $=id=>document.getElementById(id),root=$('main'),key='kobuncho.1',modes=['四択','自己採点','自動採点'],esc=x=>String(x??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';'),day=()=>Math.floor((Date.now()+32400000)/86400000),shuffle=a=>{let b=[...a];for(let i=b.length-1;i>0;i--){let j=Math.floor(Math.random()*(i+1));[b[i],b[j]]=[b[j],b[i]]}return b},num=n=>String(n).padStart(3,'0');
+let db={cards:{},mode:1,tab:0,stats:[],days:{}},q=null,clock=0,view='',search='',filter='all';
+try{db=JSON.parse(localStorage.getItem(key))||db}catch{}
+function save(){try{localStorage.setItem(key,JSON.stringify(db))}catch{$('warn').textContent='保存できません。設定から記録を書き出してください。'}}
+const cards=data.flatMap((a,t)=>a.map(([w,v,g],i)=>({id:t+'-'+(i+1),n:i+1,t,w,v:v.split('|'),g}))),byId=Object.fromEntries(cards.map(c=>[c.id,c])),rec=c=>db.cards[c.id]??={},label=c=>(c.t?'常識':'単語')+' '+num(c.n),status=c=>{let r=rec(c);return !r.total?'未学習':r.ok?'習得済み':'要復習'};
+function isDue(c){let r=rec(c);return r.total&&(!r.ok||r.due<=day())}
+function rank(c){let r=rec(c);return !r.total?4:!r.ok?r.last==='no'?0:r.last==='part'?1:2:isDue(c)?3:5}
+function page(s,v,keep=false){clock=0;q=null;view=v;root.innerHTML=s;document.querySelectorAll('nav button').forEach((b,i)=>b.className=i===v?'here':'');if(!keep)window.scrollTo(0,0)}
+const buttons=(m,act)=>'<div class="line equal">'+modes.map((s,i)=>'<button aria-pressed="'+(m===i)+'" class="'+(m===i?'on':'')+'" onclick="'+act+'('+i+')">'+s+'</button>').join('')+'</div>';
+function setMode(m){db.mode=m;save();home(true)}
+function tab(t){db.tab=t;save();home()}
+function pool(g){return cards.filter(c=>c.t===db.tab&&(!g||c.g===g))}
+function home(keep=false){pause();
+ const a=pool(),known=a.filter(c=>rec(c).ok).length,groups=[...new Set(a.map(c=>c.g))],t=db.tab;
+ let s='<div class="tabs">'+['古文単語 321','古文常識 217'].map((x,i)=>'<button class="'+(i===t?'on':'')+'" onclick="tab('+i+')">'+x+'</button>').join('')+'</div>';
+ if(db.round)s+='<div class="line"><small>中断中　'+label(byId[db.round.ids[db.round.i]])+'　'+(db.round.i+1)+' / '+db.round.ids.length+'</small><button onclick="draw()">続きから</button></div>';
+ s+='<section class="hero"><small>今日の学習　／　'+(t?'四択専用':modes[db.mode])+'</small><div class="line"><h2>'+known+' <small>／ '+a.length+' 習得</small></h2><button onclick="begin(0,\'daily\')">優先10問 →</button></div><small>復習対象 '+a.filter(isDue).length+' 枚　・　本日 '+(db.days[day()]||0)+' 問（全教材）</small></section>';
+ s+='<div class="line equal">'+[['due','今日の復習'],['star','★ お気に入り'],['all','全範囲']].map(([k,x])=>'<button onclick="begin(0,\''+k+'\')">'+x+'</button>').join('')+'</div><p class="muted">'+(t?'常識は四択だけ。正解すると習得済みになります。':'出題形式を選び、「復習」か「すべて」で開始。形式は全単語帳に共通です。')+'</p><div class="grid">';
+ for(const g of groups){
+ const list=pool(g),k=list.filter(c=>rec(c).ok).length,r=list.filter(c=>status(c)==='要復習').length,n=list.length-k-r;
+ const start=(text,f,off,cl='')=>'<button class="'+cl+'" '+(off?'disabled':'')+' onclick="begin('+g+',\''+f+'\')">'+text+'</button>';
+ s+='<article><div class="tag">'+num(list[0].n)+' — '+num(list.at(-1).n)+'</div><h3>'+titles[g]+'</h3><small>全 '+list.length+' 枚・習得済み '+k+' 枚・要復習 '+r+' 枚</small><div class="meter"><i style="width:'+100*k/list.length+'%"></i></div>'+(t?'<div class="tag">四択専用</div>':buttons(db.mode,'setMode'))+'<div class="line equal">'+start('復習'+r+'枚のみ','review',!r)+start('すべて','all',false,'primary')+'</div><div class="line equal"><button class="sub" onclick="listGroup('+g+')">一覧・分析</button>'+start('未学習 '+n+'枚','new',!n,'sub')+start('テスト 10問','test',false,'sub')+'</div></article>'
+ }
+ page(s+'</div>',0,keep)
+}
+function begin(g,f,ids=null,m=db.mode){
+ let a=ids?ids.map(id=>byId[id]):pool(g).filter(c=>f==='review'?status(c)==='要復習':f==='new'?!rec(c).total:f==='star'?rec(c).star:f==='due'?isDue(c):true);
+ if(!a.length)return alert('対象の項目はありません。');
+ if(db.round&&!confirm('中断中の問題を終了しますか？ 採点済みの記録は残ります。'))return;
+ if(!ids)a=shuffle(a);
+ if(f==='daily'||f==='review'||f==='due')a.sort((a,b)=>rank(a)-rank(b));
+ if(f==='daily'||f==='test')a=a.slice(0,10);
+ db.round={ids:a.map(c=>c.id),i:0,m:a[0].t?0:m,results:[]};save();draw()
+}
+const norm=x=>String(x).normalize('NFKC').toLowerCase().replace(/[\s。〜~「」]/g,'').replace(/[ァ-ヶ]/g,c=>String.fromCharCode(c.charCodeAt(0)-96)),split=x=>x.split(/[、,，；;／/\n]+/).map(s=>s.trim()).filter(Boolean);
+function forms(v){return v.split('/').flatMap(w=>[norm(w),norm(w).replace(/(だ|する)$/,'')]).filter(Boolean)}
+function match(c,text){
+ const r=rec(c),hits=c.v.map(()=>false),unknown=[];
+ for(const word of new Set(split(text))){
+ const a=norm(word),alias=(r.alias||[]).find(x=>norm(x[0])===a);
+ let idx=c.v.map((v,i)=>forms(v).includes(a)?i:-1).filter(i=>i>=0);
+ if(alias)idx=[alias[1]];
+ if(idx.length===1)hits[idx[0]]=true;else unknown.push(word)
+ }
+ return {hits,unknown}
+}
+function make(c,m){
+ const r=rec(c),focus=shuffle(c.v.map((_,i)=>i)).sort((a,b)=>(r.miss?.includes(b)?1:0)-(r.miss?.includes(a)?1:0))[0];
+ const o={m:c.t?0:m,elapsed:0,focus};
+ if(o.m===0){
+ const avoid=new Set(c.v.flatMap(forms)),ans=c.v[focus].split('/')[0],opts=[ans];
+ for(const d of shuffle(cards.filter(d=>d.t===c.t&&d.id!==c.id)).sort((a,b)=>Number(b.g===c.g)-Number(a.g===c.g))){
+ if(d.v.some(v=>forms(v).some(x=>avoid.has(x))))continue;
+ const v=d.v[0].split('/')[0];if(!opts.includes(v))opts.push(v);
+ if(opts.length===4)break
+ }
+ o.options=shuffle(opts);o.ans=ans
+ }
+ return o
+}
+function pause(){if(clock&&q){q.elapsed+=performance.now()-clock;clock=0;save()}}
+function resume(){if(q&&!clock&&!q.open&&q.ms==null&&!document.hidden)clock=performance.now()}
+function stopWatch(){if(q.ms==null){pause();q.ms=Math.round(q.elapsed);save()}}
+document.addEventListener('visibilitychange',()=>document.hidden?pause():resume());window.addEventListener('pagehide',pause);window.addEventListener('pageshow',resume);
+const current=()=>byId[db.round.ids[db.round.i]];
+function switchMode(m){if(current().t||q.open||m===q.m)return;if(q.draft&&!confirm('入力中の答えを消して形式を変えますか？'))return;db.mode=db.round.m=m;delete db.round.q;draw()}
+function star(id,b){let r=rec(byId[id]);r.star=!r.star;b.textContent=r.star?'★':'☆';save()}
+const starBtn=c=>'<button class="star sub" aria-label="お気に入り" onclick="star(\''+c.id+'\',this)">'+(rec(c).star?'★':'☆')+'</button>';
+function draw(){
+ const a=db.round,c=current(),r=rec(c);clock=0;view=3;q=a.q??=make(c,a.m);save();
+ let s='<div class="study"><div class="line"><b>'+modes[q.m]+'　'+(a.i+1)+' / '+a.ids.length+'</b><button onclick="pause();home()">中断する</button></div><div class="meter"><i style="width:'+100*a.i/a.ids.length+'%"></i></div><article>';
+ if(!c.t&&!q.open)s+=buttons(q.m,'switchMode');
+ s+='<div class="line"><small>'+label(c)+'　'+titles[c.g]+'</small>'+starBtn(c)+'</div><h2 class="word">'+c.w+'</h2>';
+ if(!q.open){
+ if(!q.m)s+='<p class="muted">'+(c.t?'この語句に合う説明を選ぼう。':'この語の意味として適切なものを選ぼう。')+'</p>'+q.options.map((v,i)=>'<button class="opt" onclick="revealAnswer('+i+')"><b>'+(i+1)+'</b>'+v+'</button>').join('');
+ else{
+ s+='<p>現代語で意味を答えよう。<small>収録 '+c.v.length+' 義</small></p>';
+ if(q.m===2)s+='<textarea id="draft" rows="3" placeholder="複数の訳は「、」や改行で区切る" oncompositionstart="stopWatch()" oninput="typing(this)">'+esc(q.draft)+'</textarea>';
+ s+='<button id="reveal" class="primary wide" '+(q.m===2&&!q.draft?.trim()?'disabled':'')+' onclick="revealAnswer()">'+(q.m===2?'自動採点する':'答えを見る')+'</button>'
+ }
+ s+='<button class="wide sub" onclick="revealAnswer(-1)">思い出せない</button>'
+ }else{
+ if(q.m===0){
+ s+='<div class="answer '+(q.correct?'good':'bad')+'">'+(q.correct?'正解':q.skip?'未回答':'不正解　'+q.options[q.pick])+'</div><b>正解　'+q.ans+'</b>';
+ if(!c.t)s+='<p class="muted">四択の正解だけでは習得になりません。</p>'
+ }else{
+ if(q.draft)s+='<p>あなたの訳　'+esc(q.draft)+'</p>';
+ s+='<b>'+(q.m===1?'言えた意味をチェック':q.skip?'未回答':'自動判定 '+q.auto+' / '+c.v.length+'　チェックで修正可')+'</b>'
+ }
+ s+='<p class="tag">'+(c.t?'解説':'すべての意味')+'</p>';
+ s+=definitions(c,q);
+ if(q.m===2)s+=aliasEditor(c);
+ s+=memo(c);
+ s+='<div class="sticky"><button id="commit" class="primary wide" onclick="next()">'+(q.m?'確定':'次へ')+'</button></div>'
+ }
+ root.innerHTML=s+'</article></div>';window.scrollTo(0,0);if(q.open&&q.m)update();resume()
+}
+function typing(b){if(b.value.trim())stopWatch();q.draft=b.value;$('reveal').disabled=!q.draft.trim();save()}
+function revealAnswer(i){
+ if(!q||q.open)return;stopWatch();q.open=true;q.skip=i===-1;q.pick=i;
+ if(q.skip)q.draft='';
+ if(!q.m){q.correct=q.options[i]===q.ans;grade(q.correct?'yes':'no')}
+ else{const a=match(current(),q.draft||'');q.check=a.hits;q.auto=a.hits.filter(Boolean).length;q.unknown=a.unknown}
+ draw()
+}
+function definitions(c,o){
+ const r=rec(c);
+ return c.v.map((v,i)=>{
+ const check=o?.m,focus=o&&o.m===0&&o.focus===i;
+ return '<label class="answer '+(focus?'good':'')+'">'+(check?'<input type="checkbox" '+(o.check[i]?'checked':'')+' onchange="q.check['+i+']=this.checked;update()">':'')+'<span>'+(c.t?'':(i+1)+'　')+v.replaceAll('/',' ／ ')+(focus&&!c.t?'　<small>今回の正解</small>':'')+(r.miss?.includes(i)?'　<small>要復習</small>':'')+'</span></label>'
+ }).join('')
+}
+function memo(c){return '<details><summary>自分用メモ</summary><textarea oninput="db.cards[\''+c.id+'\'].note=this.value;save()" placeholder="覚え方など">'+esc(rec(c).note)+'</textarea></details>'}
+function update(){let n=q.check.filter(Boolean).length;$('commit').textContent=n+' / '+q.check.length+'　'+(n===q.check.length?'正解':n?'一部正解':'要復習')+'で確定';save()}
+function aliasEditor(c){
+ return '<details '+(q.unknown.length?'open':'')+'><summary>別解を登録・削除</summary><small>未登録の訳は意味を確認してから登録してください。</small><input id="alias" placeholder="許容する訳" value="'+esc(q.unknown[0])+'"><select style="width:100%" id="sense">'+c.v.map((v,i)=>'<option value="'+i+'">'+v+'</option>').join('')+'</select><button class="wide" onclick="aliasChange()">この意味に登録</button>'+(rec(c).alias||[]).map(([w,j],i)=>'<p>'+esc(w)+' → '+c.v[j]+' <button onclick="aliasChange('+i+')">削除</button></p>').join('')+'</details>'
+}
+function aliasChange(i){
+ const c=current(),r=rec(c);r.alias??=[];
+ const before=match(c,q.draft||'');
+ if(i==null){const w=$('alias').value.trim();if(!norm(w)||split(w).length!==1)return alert('訳を1つ入力してください');r.alias=r.alias.filter(x=>norm(x[0])!==norm(w));r.alias.push([w,+$('sense').value])}else r.alias.splice(i,1);
+ const a=match(c,q.draft||'');q.check=q.check.map((v,j)=>a.hits[j]||(!before.hits[j]&&v));q.auto=a.hits.filter(Boolean).length;q.unknown=a.unknown;draw()
+}
+function grade(result){
+ if(q.graded)return;q.graded=true;
+ const c=current(),r=rec(c),correct=result==='yes',old=r.ok;
+ r.total=(r.total||0)+1;r.last=result;
+ if(q.m)r.miss=q.check.map((x,i)=>x?-1:i).filter(x=>x>=0);
+ r.ok=correct&&!!(c.t||q.m||old);
+ let t=Math.max(0,q.ms-(q.m===2?3000:0))/(q.m?1+.35*(c.v.length-1):1);
+ if(!r.ok){r.step=0;r.due=day()}
+ else if(c.t||q.m){
+ const step=r.step||0,cap=t>=10000?1:t>5000?3:t>2000?14:30;
+ if(!r.due||r.due<=day()){r.due=day()+Math.min([1,3,7,14,30][step],cap);r.step=Math.min(4,step+1)}
+ else r.due=Math.min(r.due,day()+cap)
+ }
+ const st=db.stats[c.t?3:q.m]??={n:0,right:0,time:0,timed:0};st.n++;if(correct)st.right++;if(!q.skip){st.time+=q.ms;st.timed++}
+ db.days[day()]=(db.days[day()]||0)+1;db.round.results.push([c.id,result,q.m]);save()
+}
+function next(){if(!q?.open)return;
+ if(q.m){if(q.unknown?.length&&q.check.every(Boolean)&&!confirm('未登録の訳があります。正解にしますか？'))return;grade(q.check.every(Boolean)?'yes':q.check.some(Boolean)?'part':'no')}
+ const a=db.round;delete a.q;if(++a.i<a.ids.length)return draw();
+ const bad=a.results.filter(x=>x[1]!=='yes').map(x=>x[0]),retry=bad.length?'<button onclick="again()" class="primary wide">間違い・一部正解を解き直す</button>':'';
+ last=bad;delete db.round;save();
+ page('<div class="study"><section><p class="tag">学習結果</p><h2>正解 '+(a.ids.length-bad.length)+' / '+a.ids.length+'</h2>'+retry+'<button class="wide" onclick="home()">教材一覧へ</button></section>'+a.results.map(([id,s,m])=>'<details><summary>'+({yes:'○',part:'△',no:'×'})[s]+'　'+byId[id].w+'　<small>'+modes[m]+'</small></summary>'+definitions(byId[id])+'</details>').join('')+'</div>',3)
+}
+let last=[];function again(){begin(0,'retry',last)}
+function listGroup(g){filter=String(g);search='';analysisView()}
+function analysisView(){pause();
+ page('<h2>全体分析</h2><section><div class="line"><b>単語・常識を検索</b><button onclick="filter=\'all\';search=\'\';analysisView()">全件</button></div><input type="search" id="query" placeholder="古語・現代語・用語・番号" value="'+esc(search)+'" oninput="search=this.value;findWords()"><select id="group" style="width:100%" onchange="filter=this.value;findWords()"><option value="all">すべて</option><option value="v">古文単語</option><option value="c">古文常識</option><option value="star">お気に入り</option>'+titles.map((x,i)=>i?'<option value="'+i+'">'+x+'</option>':'').join('')+'</select><p id="found" class="tag"></p><div id="list"></div></section><section><h3>形式別の正答率</h3>'+[...modes,'古文常識・四択'].map((x,i)=>{let s=db.stats[i];return '<p>'+x+'　'+(!s?'未学習':Math.round(100*s.right/s.n)+'%（'+s.right+'/'+s.n+'）'+(s.timed?' 平均 '+(s.time/1000/s.timed).toFixed(1)+'秒':''))+'</p>'}).join('')+'<small>自動採点は打ち始めまでの実測平均。復習判定では3秒を差し引きます。</small></section><section><h3>範囲別の習得</h3>'+titles.map((x,i)=>{if(!i)return '';let a=cards.filter(c=>c.g===i);return '<div class="line"><button class="sub" onclick="listGroup('+i+')">'+x+'</button><span>'+a.filter(c=>rec(c).ok).length+' / '+a.length+'</span></div>'}).join('')+'</section>',1);
+ $('group').value=filter;findWords()
+}
+function findWords(limit=8){
+ let a=cards.filter(c=>{const r=rec(c);return (filter==='all'||filter==='star'&&r.star||filter==='c'&&c.t||filter==='v'&&!c.t||+filter===c.g)&&search.trim().split(/\s+/).every(x=>norm([c.w,...c.v,...(r.alias||[]).map(z=>z[0]),r.note,label(c)].join(' ')).includes(norm(x)))});
+ if(search)a.sort((a,b)=>Number(norm(b.w).startsWith(norm(search)))-Number(norm(a.w).startsWith(norm(search))));
+ $('found').textContent=a.length+' 件';
+ $('list').innerHTML=a.slice(0,limit).map(c=>'<details><summary><b>'+c.w+'</b><small>'+label(c)+' · '+status(c)+'</small><div>'+esc(c.v.find(v=>norm(v).includes(norm(search)))||c.v[0])+'</div></summary><div class="line">'+starBtn(c)+'<button onclick="single(\''+c.id+'\')">'+(c.t?'四択':modes[db.mode])+'で解く</button></div>'+definitions(c)+memo(c)+'</details>').join('')+(a.length>limit?'<button class="wide" onclick="findWords('+(limit+20)+')">さらに表示</button>':'')
+}
+function single(id){if(db.round&&!confirm('中断中の問題を終了して始めますか？'))return;delete db.round;db.tab=byId[id].t;begin(0,'single',[id])}
+function settings(){pause();
+ page('<h2>設定・使い方</h2><section><h3>学習記録</h3><p>このブラウザに自動保存します。端末や公開先を変える前に書き出してください。</p><button class="primary wide" onclick="download()">記録を書き出す</button><label>記録を読み込む<input type="file" accept=".json" onchange="restore(this)"></label></section><section><h3>復習の仕組み</h3><p>各教材の「復習」は要復習のみ。「今日の復習」には復習日を迎えた習得済みの項目も含みます。優先10問は苦手・期日・未学習の順で選びます。</p><p>単語の四択では収録訳のうち1つを選び、解説で他の意味も確認します。自己採点と自動採点では意味をすべて答え、抜けがあれば復習に残します。古文常識は四択専用です。</p><p>復習間隔は1・3・7・14・30日。回答が遅いときは短縮します。自動採点は入力開始までの時間から3秒引き、複数の意味を問うときも時間に余裕を持たせています。</p><p>入力式は登録訳と照合します。正しい別解はチェックで修正し、必要なら登録できます。</p></section><section><h3>教材について</h3><p>『完成古文単語321』『マドンナ古文常識217』を参考にした個人学習用の要点整理です。古語の意味は文脈で変わります。原典の用例や詳しい解説は手元の教材で確認してください。</p></section>',2)
+}
+function download(){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({app:key,db})],{type:'application/json'}));a.download='kobun-record.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000)}
+async function restore(b){
+ if(!b.files[0])return;
+ try{const x=JSON.parse(await b.files[0].text()),v=x.db;
+ if(x.app!==key||![0,1].includes(v.tab)||![0,1,2].includes(v.mode)||!Array.isArray(v.stats)||!v.days||!Object.keys(v.cards).every(k=>Object.hasOwn(byId,k)))throw Error();
+ if(confirm('現在の学習記録を置き換えますか？ 中断位置はリセットされます。')){
+ const safe={cards:{},mode:v.mode,tab:v.tab,stats:[],days:{}};
+ for(const [id,r] of Object.entries(v.cards)){
+ safe.cards[id]={ok:!!r.ok,star:!!r.star,note:String(r.note||''),total:+r.total||0,step:Math.min(4,Math.max(0,r.step|0)),due:+r.due||0,last:String(r.last||''),miss:(r.miss||[]).filter(Number.isInteger),alias:(r.alias||[]).filter(x=>typeof x[0]==='string'&&Number.isInteger(x[1])&&byId[id].v[x[1]])}
+ }
+ v.stats.forEach((s,i)=>{if(s)safe.stats[i]={n:+s.n,right:+s.right,time:+s.time,timed:+s.timed}});
+ for(const [d,n] of Object.entries(v.days))safe.days[+d]=+n;
+ db=safe;save();home()
+ }}catch{alert('古文帖の記録ファイルを確認してください。')}
+}
+const titles=["", "動詞 ①", "動詞 ②", "動詞 ③", "動詞 ④", "形容詞 ①", "形容詞 ②", "形容詞 ③", "形容詞 ④", "形容動詞 ①", "形容動詞 ②", "名詞 ①", "名詞 ②", "名詞 ③", "副詞 ①", "副詞 ②", "感動詞・接続詞・連語", "恋愛と結婚", "家族と人生の節目", "皇族と宮中", "宮中での生活", "政治と官職", "女房と貴族の家族", "寝殿造と住まい", "装束と調度品", "年中行事", "和歌と遊び", "月の呼び名", "仏教と信仰", "陰陽道と占い"];
+home()
+</script></html>
