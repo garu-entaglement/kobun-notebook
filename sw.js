@@ -1,8 +1,8 @@
 const CACHE_PREFIX='kobun-notebook-pwa-';
-const CACHE=CACHE_PREFIX+'v1';
+const CACHE=CACHE_PREFIX+'v2';
 const ROOT=new URL('./',self.location.href);
 const INDEX=new URL('./',ROOT).href;
-const ASSETS=['./','manifest.webmanifest','icon-192.png','icon-512.png'];
+const ASSETS=['./','manifest.webmanifest','icon-v2-192.png','icon-v2-512.png'];
 self.addEventListener('install',event=>event.waitUntil((async()=>{
   const cache=await caches.open(CACHE);
   await cache.addAll(ASSETS.map(p=>new Request(new URL(p,ROOT),{cache:'reload'})));
@@ -17,7 +17,7 @@ self.addEventListener('fetch',event=>{
   if(req.method!=='GET'||url.origin!==ROOT.origin||!url.pathname.startsWith(ROOT.pathname))return;
   const p=url.pathname.slice(ROOT.pathname.length);
   const nav=req.mode==='navigate'&&(p===''||p==='index.html');
-  if(!nav&&!['manifest.webmanifest','icon-192.png','icon-512.png'].includes(p))return;
+  if(!nav&&!['manifest.webmanifest','icon-v2-192.png','icon-v2-512.png'].includes(p))return;
   const key=nav?INDEX:req;
   event.respondWith((async()=>{
     const cache=await caches.open(CACHE);
