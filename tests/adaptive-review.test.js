@@ -1,5 +1,5 @@
 // FSRS-6 binary day-resolution adaptation, formulas/defaults: https://open-spaced-repetition.github.io/ts-fsrs/guide/model/fsrs-6
-// Exam, mastery and importance are local policies.
+// Mastery and importance are local policies.
 const NN=(function engine(){
  const W=[.212,1.2931,2.3065,8.2956,6.4133,.8334,3.0194,.001,1.8722,.1666,.796,1.4835,.0614,.2629,1.6483,.6014,1.8729,.5425,.0912,.0658,.1542];
  const clamp=(x,a,b)=>Math.min(b,Math.max(a,x)),F=.9**(-1/W[20])-1;
@@ -7,7 +7,7 @@ const NN=(function engine(){
  const iso=d=>new Date(d*86400000).toISOString().slice(0,10);
  const dates=v=>Array.isArray(v)?[...new Set(v.filter(s=>Number.isFinite(dayNum(s))&&iso(dayNum(s))===s))].sort().slice(0,30):[];
  const gap=(d,v)=>Math.min(Infinity,...dates(v).map(dayNum).filter(x=>x>=d).map(x=>x-d));
- const target=(d,v,w=.5)=>Math.min(.95,(gap(d,v)<=14 ? .94 : gap(d,v)<=35 ? .92 : .90)+(w>=.9 ? .01 : 0));
+ const target=(d,v,w=.5)=>.90+(w>=.9 ? .01 : 0);
  const interval=(s,r)=>clamp(Math.round(s/F*(r**(-1/W[20])-1)),1,36500);
  const valid=p=>!!(p&&Number.isFinite(p.S)&&p.S>=.001&&p.S<=36500&&Number.isFinite(p.D)&&p.D>=1&&p.D<=10&&Number.isInteger(p.last)&&Number.isInteger(p.due)&&typeof p.ok==="boolean");
  const R=(p,d)=>valid(p)?(1+F*Math.max(0,d-p.last)/p.S)**(-W[20]):0;
@@ -50,7 +50,7 @@ const NN=(function engine(){
  function pick(items,n,d,ds){
   const g=Object.fromEntries(order.map(k=>[k,[]]));for(const x of items)g[x.kind].push(x);
   for(const k of order)g[k].sort((a,b)=>b.score-a.score||a.last-b.last||String(a.key).localeCompare(String(b.key)));
-  const close=gap(d,ds),late=g.wrong.length+g.due.length>=n*2,quota=close<=7?[3,5,0,2]:late?[4,4,1,1]:close<=21?[3,4,1,2]:[3,3,2,2],out=[],used=new Set();
+  const close=Infinity,late=g.wrong.length+g.due.length>=n*2,quota=close<=7?[3,5,0,2]:late?[4,4,1,1]:close<=21?[3,4,1,2]:[3,3,2,2],out=[],used=new Set();
   function take(k,count){while(g[k].length&&count>0&&out.length<n){const x=g[k].shift();if(used.has(x.key))continue;used.add(x.key);out.push(x.item);count--}}
   order.forEach((k,i)=>take(k,Math.floor(n*quota[i]/10)));
   for(const k of close<=7?["wrong","due","check","fresh"]:["wrong","due","fresh","check"])take(k,n-out.length);
@@ -64,7 +64,7 @@ console.log((function tests(N){
  let p=N.review(null,true,20800,null,[],.5);
  a(p.S===2.3065&&!N.mastered(p),"initial binary FSRS-6 Good");
  a(Math.abs(N.R(p,20800+p.S)-.9)<1e-10,"forgetting curve R(S)=90%");
- a(N.interval(30,.94)<N.interval(30,.90),"exam retention");
+ a(N.target(20800,["2026-12-15"],.5)===N.target(20800,[],.5),"calendar independent retention");
  a(N.target(20800,[],1)>N.target(20800,[],.5),"important words higher retention");
  for(let i=0;i<100;i++)p=N.review(p,true,20800,null,[]);
  a(p.days===1&&!N.mastered(p),"100 same-day successes cannot master");
@@ -83,7 +83,7 @@ console.log((function tests(N){
  let q=N.pick(pool,10,20800,[]);
  a(q.length===10&&new Set(q).size===10&&q.some(x=>x%4===2),"adaptive selection");
  a(N.modes({recall:p,written:failed,choice:{S:NaN}}).recall.qualified,"serialized state validation");
- a(N.dates(["2027-02-30","2027-01-16","2027-01-16"]).length===1,"invalid date rejection");
+ a(N.dates(["2030-02-30","2030-01-01","2030-01-01"]).length===1,"invalid date rejection");
  for(let j=0;j<5;j++){let x;for(let i=0;i<365;i++){if(!x||x.due<=20800+i){x=N.review(x,(i+j)%7!==0,20800+i,j===1?2:null,[]);if(!N.valid(x))throw Error("simulation")}}}
  a(true,"5 simulated learners, 365 days");return checks
 })(NN).join('\n'));
