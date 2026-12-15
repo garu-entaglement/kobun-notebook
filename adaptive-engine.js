@@ -1,5 +1,5 @@
 // FSRS-6 binary day-resolution adaptation, formulas/defaults: https://open-spaced-repetition.github.io/ts-fsrs/guide/model/fsrs-6
-// Exam, mastery and importance are local policies.
+// Mastery and importance are local policies.
 const NN=(function engine(){
  const W=[.212,1.2931,2.3065,8.2956,6.4133,.8334,3.0194,.001,1.8722,.1666,.796,1.4835,.0614,.2629,1.6483,.6014,1.8729,.5425,.0912,.0658,.1542];
  const clamp=(x,a,b)=>Math.min(b,Math.max(a,x)),F=.9**(-1/W[20])-1;
@@ -7,7 +7,7 @@ const NN=(function engine(){
  const iso=d=>new Date(d*86400000).toISOString().slice(0,10);
  const dates=v=>Array.isArray(v)?[...new Set(v.filter(s=>Number.isFinite(dayNum(s))&&iso(dayNum(s))===s))].sort().slice(0,30):[];
  const gap=(d,v)=>Math.min(Infinity,...dates(v).map(dayNum).filter(x=>x>=d).map(x=>x-d));
- const target=(d,v,w=.5)=>Math.min(.95,(gap(d,v)<=14 ? .94 : gap(d,v)<=35 ? .92 : .90)+(w>=.9 ? .01 : 0));
+ const target=(d,v,w=.5)=>.90+(w>=.9 ? .01 : 0);
  const interval=(s,r)=>clamp(Math.round(s/F*(r**(-1/W[20])-1)),1,36500);
  const valid=p=>!!(p&&Number.isFinite(p.S)&&p.S>=.001&&p.S<=36500&&Number.isFinite(p.D)&&p.D>=1&&p.D<=10&&Number.isInteger(p.last)&&Number.isInteger(p.due)&&typeof p.ok==="boolean");
  const R=(p,d)=>valid(p)?(1+F*Math.max(0,d-p.last)/p.S)**(-W[20]):0;
@@ -50,7 +50,7 @@ const NN=(function engine(){
  function pick(items,n,d,ds){
   const g=Object.fromEntries(order.map(k=>[k,[]]));for(const x of items)g[x.kind].push(x);
   for(const k of order)g[k].sort((a,b)=>b.score-a.score||a.last-b.last||String(a.key).localeCompare(String(b.key)));
-  const close=gap(d,ds),late=g.wrong.length+g.due.length>=n*2,quota=close<=7?[3,5,0,2]:late?[4,4,1,1]:close<=21?[3,4,1,2]:[3,3,2,2],out=[],used=new Set();
+  const close=Infinity,late=g.wrong.length+g.due.length>=n*2,quota=close<=7?[3,5,0,2]:late?[4,4,1,1]:close<=21?[3,4,1,2]:[3,3,2,2],out=[],used=new Set();
   function take(k,count){while(g[k].length&&count>0&&out.length<n){const x=g[k].shift();if(used.has(x.key))continue;used.add(x.key);out.push(x.item);count--}}
   order.forEach((k,i)=>take(k,Math.floor(n*quota[i]/10)));
   for(const k of close<=7?["wrong","due","check","fresh"]:["wrong","due","fresh","check"])take(k,n-out.length);
