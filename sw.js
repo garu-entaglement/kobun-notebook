@@ -1,5 +1,5 @@
 const CACHE_PREFIX='kobun-notebook-pwa-';
-const CACHE=CACHE_PREFIX+'v10';
+const CACHE=CACHE_PREFIX+'v11';
 const ROOT=new URL('./',self.location.href);
 const INDEX=new URL('./',ROOT).href;
 const ASSETS=['./','manifest.webmanifest','icon-v2-192.png','icon-v2-512.png'];
