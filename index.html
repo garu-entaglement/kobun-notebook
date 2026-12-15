@@ -206,7 +206,7 @@ function previous(){
 }
 const cards=data.flatMap((a,t)=>a.map(([w,v,g,id,n,sids,detail])=>({id,n,sids,detail,t,w,v:v.split('|'),g}))),byId=Object.fromEntries(cards.map(c=>[c.id,c])),rec=c=>db.cards[c.id]??={},label=c=>(c.t?'常識':'単語')+' '+num(c.n),status=c=>{let r=rec(c);return !r.total?'未学習':nnFull(c)?'習得済み':'要復習'};
 loadRecords();
-const nnDates=()=>NN.dates(db.nnDates??["2027-01-16","2027-02-05","2027-02-07","2027-02-12","2027-02-16","2027-02-25"]);
+const nnDates=()=>NN.dates(db.nnDates??["2027-01-16","2027-02-25"]);
 function nnWeight(c,i){const r=db.cards[c.id]||{};return Math.min(1,(c.t ? .8 : c.g<40 ? .9 : .6)+(i===0 ? .05 : 0)+(r.star ? .05 : 0))}
 const nnMode=m=>["choice","recall","written"][m]||"recall";
 const nnRequired=c=>c.t?["recall"]:["recall","written"];
@@ -216,8 +216,8 @@ function nnFull(c){return c.sids.every((_,i)=>nnFullSense(c,i))}
 function nnCandidate(c,i,m){
  const r=db.cards[c.id]||{},sid=c.sids[i],old=r.scores?.[sid],p=nnState(c,i,m),choice=r.recognition?.[sid];
  const seen=!!(p||old?.n||choice||r.ok||r.priorKnown||r.total);
- const wrong=m==="choice"?choice?.ok===false:!p&&(old?.ok===false||r.miss?.includes(i));
- const od=m==="choice"?Infinity:old?.due??(r.ok&&Number.isFinite(r.due)?r.due:Infinity);
+ const wrong=m==="choice"?choice?.ok===false:!p&&!Object.keys(old?.nn||{}).length&&(old?.ok===false||r.miss?.includes(i));
+ const od=m==="choice"||Object.keys(old?.nn||{}).length?Infinity:old?.due??(r.ok&&Number.isFinite(r.due)?r.due:Infinity);
  return NN.item(p,day(),nnDates(),nnWeight(c,i),seen,wrong,od)
 }
 function nnQuestion(c,m=db.mode){const mode=nnMode(c.t&&m===2?1:m);return c.sids.map((_,i)=>nnCandidate(c,i,mode)).sort(NN.compare)[0]}
@@ -304,17 +304,17 @@ function setMode(m){db.mode=m;save();home(true,view===7?route().g:null)}
 function tab(t){db.tab=t;save();home()}
 function pool(g){return cards.filter(c=>c.t===db.tab&&(!g||c.g===g))}
 function senseProgress(items){
- const p={known:0,review:0,fresh:0,total:0};
+ const p={known:0,review:0,fresh:0,total:0,legacy:0};
  for(const c of items){const r=db.cards[c.id]||{};
-  if(c.t){p.total++;if(nnFull(c))p.known++;else if(r.total)p.review++;else p.fresh++;continue}
-  c.sids.forEach((sid,i)=>{p.total++;const stat=r.scores?.[sid];
+  if(c.t){p.total++;if(r.legacyKnown||!r.recognition&&!r.scores&&r.ok)p.legacy++;if(nnFull(c))p.known++;else if(r.total)p.review++;else p.fresh++;continue}
+  c.sids.forEach((sid,i)=>{p.total++;const stat=r.scores?.[sid];if(stat?.legacy?.ok||!stat?.nn&&stat?.ok)p.legacy++;
    if(r.miss?.includes(i)||stat?.ok===false)p.review++;
    else if(nnFullSense(c,i))p.known++;
    else p.fresh++;
   });
  }return p;
 }
-function progressText(a){const p=senseProgress(a),unit=a[0]?.t?'問':'語義';return '習得 '+p.known+' / '+p.total+unit+'（'+(p.total?Math.round(100*p.known/p.total):0)+'%）・要復習 '+p.review+'・未確認 '+p.fresh}
+function progressText(a){const p=senseProgress(a),unit=a[0]?.t?'問':'語義';return '習得 '+p.known+' / '+p.total+unit+'（'+(p.total?Math.round(100*p.known/p.total):0)+'%）・要復習 '+p.review+'・未定着 '+p.fresh+(p.legacy?'（旧版確認済み '+p.legacy+'）':'')}
 
 const newsButton=document.getElementById('navNews');
 const newsKey='Notebook.news.kobun.'+newsButton.dataset.release.split('.').slice(0,2).join('.')+'.0';
@@ -389,7 +389,7 @@ function priority(c,i,m=db.mode){const x=nnCandidate(c,i,nnMode(m));return (x.ki
 function gradeMeaning(c,r,i,ok,ratio,mode){
  r.scores??={};const id=c.sids[i],old=r.scores[id]||{},states=NN.modes(old.nn);
  const p=NN.review(states[mode],ok,day(),ok?ratio:null,nnDates(),nnWeight(c,i));states[mode]=p;
- r.scores[id]={...old,nn:states,n:(old.n||0)+1,right:(old.right||0)+Number(ok),ok:Object.values(states).every(x=>x.ok),step:ok?Math.max(old.step||0,Math.min(4,p.days)):0,due:Math.min(...Object.values(states).map(x=>NN.due(x,day(),nnDates(),nnWeight(c,i))))};
+ r.scores[id]={...old,legacy:old.legacy??(!old.nn&&old.n?{ok:old.ok,n:old.n,right:old.right,due:old.due,step:old.step}:undefined),nn:states,n:(old.n||0)+1,right:(old.right||0)+Number(ok),ok:Object.values(states).every(x=>x.ok),step:ok?Math.max(old.step||0,Math.min(4,p.days)):0,due:Math.min(...Object.values(states).map(x=>NN.due(x,day(),nnDates(),nnWeight(c,i))))};
 }
 function make(c,m){
  const r=rec(c),retry=db.round?.retry?.[c.id];if(retry&&typeof retry==="object")m=retry.m;
@@ -411,7 +411,7 @@ function resume(){if(q&&!clock&&!q.open&&q.ms==null&&!document.hidden&&!document
 function stopWatch(){if(q.ms==null){pause();q.ms=Math.round(q.elapsed);save()}}
 document.addEventListener('visibilitychange',()=>document.hidden?pause():resume());window.addEventListener('pagehide',pause);window.addEventListener('pageshow',resume);
 const current=()=>byId[db.round.ids[db.round.i]];
-function switchMode(m){if((current().t&&m===2)||q.open||m===q.m)return;if(q.draft&&!confirm('入力中の答えを消して形式を変えますか？'))return;db.mode=db.round.m=m;delete db.round.q;draw()}
+function switchMode(m){if((current().t&&m===2)||q.open||m===q.m)return;if(q.draft&&!confirm('入力中の答えを消して形式を変えますか？'))return;db.mode=db.round.m=m;if(db.round.retry)delete db.round.retry[current().id];delete db.round.q;draw()}
 function star(id,b){let r=rec(byId[id]);r.star=!r.star;b.textContent=r.star?'★':'☆';save()}
 const starBtn=c=>'<button class="star sub" aria-label="お気に入り" onclick="star(\''+c.id+'\',this)">'+(rec(c).star?'★':'☆')+'</button>';
 function draw(){
@@ -544,7 +544,7 @@ async function restore(b){
  if(confirm('現在の学習記録を置き換えますか？ 有効な中断記録も引き継ぎます。')){
  const safe={cards:{},mode:v.mode,tab:v.tab,stats:[],days:{},nnTiming:NN.timingData(v.nnTiming)};if(v.nnDates!=null)safe.nnDates=NN.dates(v.nnDates);
  for(const [id,r] of Object.entries(v.cards)){
- const scores={};for(const sid of byId[id]?.sids||[]){const p=r.scores?.[sid];if(p&&p.n>0)scores[sid]={n:+p.n,right:+p.right||0,ok:!!p.ok,step:Math.max(0,Math.min(4,p.step|0)),due:+p.due||0,nn:NN.modes(p.nn)}}
+ const scores={};for(const sid of new Set([...(byId[id]?.sids||[]),...Object.keys(r.scores||{}).filter(x=>/^[a-z][0-9]+$/i.test(x))])){const p=r.scores?.[sid];if(p&&p.n>0)scores[sid]={n:+p.n,right:+p.right||0,ok:!!p.ok,step:Math.max(0,Math.min(4,p.step|0)),due:+p.due||0,legacy:p.legacy&&typeof p.legacy==="object"?{ok:!!p.legacy.ok,n:+p.legacy.n||0,right:+p.legacy.right||0,due:+p.legacy.due||0,step:+p.legacy.step||0}:undefined,nn:NN.modes(p.nn)}}
  const recognition={};for(const sid of byId[id]?.sids||[]){const p=r.recognition?.[sid];if(p)recognition[sid]={ok:!!p.ok,n:+p.n||0,right:+p.right||0,nn:NN.clean(p.nn)}}
  safe.cards[id]={scores,recognition,legacyKnown:r.legacyKnown??!!r.ok,priorKnown:!!r.priorKnown,ok:!!r.ok,star:!!r.star,note:String(r.note||''),total:+r.total||0,step:Math.min(4,Math.max(0,r.step|0)),due:+r.due||0,last:String(r.last||''),miss:(r.miss||[]).filter(Number.isInteger),alias:(r.alias||[]).filter(x=>typeof x[0]==='string'&&Number.isInteger(x[1])&&(byId[id]?.v[x[1]]||!byId[id]))}
  }
