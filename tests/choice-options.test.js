@@ -45,3 +45,44 @@ assert.equal(q2.options.length,4);
 assert.ok(!q2.options.includes('きれいだ'),'a listed synonym must not be offered as a wrong answer');
 assert.ok(q2.options.includes('悲しい'),'unrelated meanings remain available');
 console.log('Kobun multiple choice filters a dictionary-listed synonym.');
+
+// 登録した別解は、出題対象のどの語義であっても誤答候補にしない。
+const aliasTarget={id:'alias-target',t:0,g:1,v:['返事をする','挨拶する'],sids:['s0','s1']};
+const aliasCards=[aliasTarget,
+ {id:'alias-candidate',t:0,g:1,v:['応答する']},
+ {id:'other-sense',t:0,g:1,v:['立つ','応答する']},
+ {id:'one',t:0,g:1,v:['古い']},
+ {id:'two',t:0,g:1,v:['長い']},
+ {id:'three',t:0,g:1,v:['若い']}];
+const aliasCtx={cards:aliasCards,db:{mode:0,round:{retry:{'alias-target':{m:0,focus:1}}}},rec:()=>({alias:[['応答する',0]]}),shuffle:a=>a,priority:()=>0};
+vm.createContext(aliasCtx);
+const roundStart=html.indexOf('function validRound('),roundEnd=html.indexOf('\nfunction adapt(',roundStart);
+assert.ok(roundStart>=0&&roundEnd>roundStart,'saved-question validation exists');
+aliasCtx.byId=Object.fromEntries(aliasCards.map(c=>[c.id,c]));
+aliasCtx.recordObject=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
+vm.runInContext(html.slice(start,end)+'\n'+html.slice(roundStart,roundEnd)+'\nthis.makeQuestion=make;this.validSavedRound=validRound;',aliasCtx);
+const aliasQ=aliasCtx.makeQuestion(aliasTarget,0);
+assert.equal(aliasQ.focus,1);
+assert.ok(!aliasQ.options.includes('応答する'),'saved alternative cannot become a wrong choice');
+assert.ok(!aliasQ.options.includes('立つ'),'another sense of a distractor must not overlap the saved alternative');
+const round={ids:[aliasTarget.id],i:0,m:0,results:[],retry:{'alias-target':{m:0,focus:1}},q:aliasQ};
+assert.equal(aliasCtx.validSavedRound(JSON.parse(JSON.stringify(round))),true,'generated choice survives saved-round validation');
+const originalRound={ids:[aliasTarget.id],i:0,m:0,results:[],q:{m:0,focus:0,ans:'返事をする',options:['返事をする','応答する','古い','長い'],elapsed:0}};
+assert.equal(aliasCtx.validSavedRound(JSON.parse(JSON.stringify(originalRound))),true,'existing saved questions remain readable');
+const revealStart=html.indexOf('function revealAnswer('),revealEnd=html.indexOf('\nfunction senseLabel(',revealStart);
+assert.ok(revealStart>=0&&revealEnd>revealStart,'choice grading exists');
+const outcome={q:JSON.parse(JSON.stringify(aliasQ)),stopWatch:()=>{},draw:()=>{},grade:mark=>{outcome.mark=mark}};
+vm.createContext(outcome);
+vm.runInContext(html.slice(revealStart,revealEnd)+'\nthis.reveal=revealAnswer;',outcome);
+outcome.reveal(outcome.q.options.indexOf(outcome.q.ans));
+assert.equal(outcome.mark,'yes','the displayed correct answer is graded as correct');
+assert.equal(outcome.q.correct,true);
+
+// 十分な候補がない場合は、未完成の四択を保存せず自己採点へ切り替える。
+const shortCtx={cards:[aliasTarget,{id:'same',t:0,g:1,v:['返事をする']}],db:{mode:0,round:{retry:{'alias-target':{m:0,focus:0}}}},rec:()=>({alias:[]}),shuffle:a=>a,priority:()=>0};
+vm.createContext(shortCtx);
+vm.runInContext(html.slice(start,end)+'\nthis.makeQuestion=make;',shortCtx);
+const fallback=shortCtx.makeQuestion(aliasTarget,0);
+assert.equal(fallback.m,1);
+assert.equal(fallback.options,undefined);
+console.log('Kobun choice generation preserves saved aliases, resumes, and fallback.');
