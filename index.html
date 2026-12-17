@@ -759,7 +759,7 @@ async function restore(b){
  safe.order=v.order;if(v.round)safe.round=v.round;safe.release=v.release;const nextDb=adapt(safe);
  const oldRaw=localStorage.getItem(key),stamp=Date.now();
  try{
-  if(oldRaw!==null){localStorage.setItem(key+".before-restore-"+stamp,oldRaw);if(locked)localStorage.setItem(key+".corrupt-"+stamp,oldRaw)}
+  if(oldRaw!==null){localStorage.setItem(key+".before-restore-"+stamp,oldRaw);if(locked&&!unsavedAfterLock)localStorage.setItem(key+".corrupt-"+stamp,oldRaw)}
   localStorage.setItem(key,JSON.stringify(nextDb));
  }catch{locked=true;throw Error("storage")}
  db=nextDb;locked=false;unsavedAfterLock=false;try{sessionStorage.removeItem(key+'.unsaved-recovery')}catch{}
