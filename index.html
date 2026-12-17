@@ -296,7 +296,7 @@ const PG=(function growthEngine(){
 })();
 function setGrowthPeriod(period,control){window.growthPeriod=period==="month"?"month":"day";const root=control?.closest(".growthHistory"),plot=root?.querySelector(".growthPlot");if(!plot)return;const scope=validAnalysisScope(analysisScope),p=senseProgress(analysisItems(scope)),date=NN.iso(day());plot.innerHTML=PG.chart(PG.trend(db,scope,p,date),date,window.growthPeriod)}
 const revision='2.14.3',safety=key+'.before-update';
-let locked=false;
+let locked=false,unsavedAfterLock=false;
 function valid(v){return recordObject(v)&&recordObject(v.cards)&&recordObject(v.days)&&Array.isArray(v.stats)&&[0,1].includes(v.tab)&&[0,1,2].includes(v.mode)}
 function recordObject(v){return v!==null&&typeof v==="object"&&!Array.isArray(v)}
 function recordCount(v){return Number.isSafeInteger(v)&&v>=0}
@@ -341,7 +341,7 @@ if(v.release!==revision&&!["2.4","2.5","2.5.0","2.5.1","2.6.0","2.7.0","2.8.0","
 function save(){
  if(locked)return false;
  try{localStorage.setItem(key,JSON.stringify(db));return true}
- catch{locked=true;$('warn').textContent='保存に失敗したため、これ以上の記録上書きを停止しました。設定からバックアップを保存してください。';return false}
+ catch{locked=true;unsavedAfterLock=true;$('warn').textContent='保存に失敗しました。未保存の変更はこの画面に保持しています。設定から記録を書き出し、ページを閉じないでください。';return false}
 }
 function loadRecords(){
  const previousDb=db;
@@ -729,7 +729,8 @@ function download(){
  if(locked){
   const raw=localStorage.getItem(key);
   if(!raw)return alert('ロック中に保存済み記録を取得できません。データを書き出せないため、記録を初期化しないでください。');
-  try{payload=JSON.stringify({app:key,db:JSON.parse(raw)})}catch{payload=raw}
+  if(unsavedAfterLock)payload=JSON.stringify({app:key,db,previousRaw:raw,recovery:'unsaved-session'});
+  else try{payload=JSON.stringify({app:key,db:JSON.parse(raw)})}catch{payload=raw}
  }else payload=JSON.stringify({app:key,db});
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([payload],{type:'application/json'}));a.download=locked?'kobun-record-recovery.json':'kobun-record.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000)
 }
@@ -752,7 +753,7 @@ async function restore(b){
   if(oldRaw!==null){localStorage.setItem(key+".before-restore-"+stamp,oldRaw);if(locked)localStorage.setItem(key+".corrupt-"+stamp,oldRaw)}
   localStorage.setItem(key,JSON.stringify(nextDb));
  }catch{locked=true;throw Error("storage")}
- db=nextDb;locked=false;
+ db=nextDb;locked=false;unsavedAfterLock=false;
  const generations=[];for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k&&k.startsWith(key+".before-restore-"))generations.push(k)}
  generations.sort().slice(0,Math.max(0,generations.length-3)).forEach(k=>localStorage.removeItem(k));
  home()
