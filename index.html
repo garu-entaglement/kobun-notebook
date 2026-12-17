@@ -587,10 +587,10 @@ function make(c,m){
  const mode=c.t&&m===2?1:m,focus=Number.isInteger(retry?.focus)?retry.focus:Number.isInteger(retry)?retry:shuffle(c.v.map((_,i)=>i)).sort((a,b)=>priority(c,a,mode)-priority(c,b,mode))[0];
  const o={m:mode,elapsed:0,focus};
  if(o.m===0){
- const avoid=new Set([...c.v.flatMap(forms),...(r.alias||[]).flatMap(a=>typeof a[0]==='string'?forms(a[0]):[])]),ans=c.v[focus].split('/')[0],opts=[ans];
+ const avoid=new Set([...c.v.flatMap(forms),...(r.alias||[]).flatMap(a=>typeof a[0]==='string'?forms(a[0]):[])]),ans=c.v[focus].split('/')[0],opts=[ans],used=new Set(forms(ans));
  for(const d of shuffle(cards.filter(d=>d.t===c.t&&d.id!==c.id)).sort((a,b)=>Number(b.g===c.g)-Number(a.g===c.g))){
  if(d.v.some(v=>forms(v).some(x=>avoid.has(x))))continue;
- const v=d.v[0].split('/')[0];if(!opts.includes(v))opts.push(v);
+ const v=d.v[0].split('/')[0],candidateForms=forms(v);if(candidateForms.some(x=>used.has(x)))continue;opts.push(v);candidateForms.forEach(x=>used.add(x));
  if(opts.length===4)break
  }
  if(opts.length<4){o.m=1;return o}o.options=shuffle(opts);o.ans=ans
