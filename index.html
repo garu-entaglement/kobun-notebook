@@ -746,7 +746,13 @@ async function restore(b){
  }
  v.stats.forEach((s,i)=>{if(s)safe.stats[i]={n:+s.n,right:+s.right,time:+s.time,timed:+s.timed}});
  for(const [d,n] of Object.entries(v.days))safe.days[+d]=+n;
- safe.order=v.order;if(v.round)safe.round=v.round;safe.release=v.release;const nextDb=adapt(safe);localStorage.setItem(safety,localStorage.getItem(key)??JSON.stringify(db));localStorage.setItem(key,JSON.stringify(nextDb));db=nextDb;locked=false;home()
+ safe.order=v.order;if(v.round)safe.round=v.round;safe.release=v.release;const nextDb=adapt(safe);
+ const oldRaw=localStorage.getItem(key),stamp=Date.now();
+ if(oldRaw!==null){localStorage.setItem(key+".before-restore-"+stamp,oldRaw);if(locked)localStorage.setItem(key+".corrupt-"+stamp,oldRaw)}
+ localStorage.setItem(key,JSON.stringify(nextDb));db=nextDb;locked=false;
+ const generations=[];for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k&&k.startsWith(key+".before-restore-"))generations.push(k)}
+ generations.sort().slice(0,Math.max(0,generations.length-3)).forEach(k=>localStorage.removeItem(k));
+ home()
  }}catch{alert('古文帖の記録ファイルを確認してください。')}
 }
 const titles=["","心の揺れ","美意識と評価","人柄と距離","事態を見極める","見る・聞く・気づく","思案と決意","人の移動と別れ","伝言と交渉","敬意をたどる","宮仕えと暮らし","人物と身分","暮らしの空間","時間と季節","物語の鍵","程度と頻度","語り手の判断","文脈をつなぐ","現代語とのずれ","和歌の景物","用語｜宮廷の人々","用語｜政治と役目","用語｜御所と住まい","用語｜視線と調度","用語｜装いと移動","用語｜婚姻と人生","用語｜暦と時刻","用語｜和歌を読む","用語｜信仰と禁忌","用語｜四季の行事","場面｜宮廷の人々","場面｜政治と役目","場面｜御所と住まい","場面｜視線と調度","場面｜装いと移動","場面｜婚姻と人生","場面｜暦と時刻","場面｜和歌を読む","場面｜信仰と禁忌","場面｜四季の行事","補充｜動作と心の動き","補充｜行為と人間関係","補充｜動作と変化","補充｜感情と評価","補充｜性質と印象","補充｜様子と態度","補充｜人と物事","補充｜暮らしと言葉","補充｜程度と判断","補充｜語りと慣用表現","用語｜宮廷・儀礼の補充","場面｜宮廷・儀礼の補充","補充｜動詞・形容詞・副詞"];
