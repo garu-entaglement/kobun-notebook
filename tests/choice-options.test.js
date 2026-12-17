@@ -45,6 +45,22 @@ assert.equal(q2.options.length,4);
 assert.ok(!q2.options.includes('きれいだ'),'a listed synonym must not be offered as a wrong answer');
 assert.ok(q2.options.includes('悲しい'),'unrelated meanings remain available');
 console.log('Kobun multiple choice filters a dictionary-listed synonym.');
+// 既存辞書に別表記として併記されていなくても包含する候補は除く。
+const containsTarget={id:'contains-target',t:0,g:1,v:['美しい','もの寂しい'],sids:['s0','s1']};
+const containsCards=[containsTarget,
+ {id:'nested',t:0,g:1,v:['さっぱりして美しい']},
+ {id:'other',t:0,g:1,v:['寂しい']},
+ {id:'safe1',t:0,g:1,v:['長い']},
+ {id:'safe2',t:0,g:1,v:['古い']},
+ {id:'safe3',t:0,g:1,v:['若い']}];
+const containsCtx={cards:containsCards,db:{mode:0,round:{retry:{'contains-target':{m:0,focus:0}}}},rec:()=>({alias:[]}),shuffle:a=>a};
+vm.createContext(containsCtx);
+vm.runInContext(html.slice(start,end)+'\nthis.makeQuestion=make;',containsCtx);
+const contained=containsCtx.makeQuestion(containsTarget,0);
+assert.equal(contained.m,0);
+assert.equal(contained.options.length,4);
+assert.ok(!contained.options.includes('さっぱりして美しい'));
+assert.ok(!contained.options.includes('寂しい'),'other target senses are also protected');
 
 // 登録した別解は、出題対象のどの語義であっても誤答候補にしない。
 const aliasTarget={id:'alias-target',t:0,g:1,v:['返事をする','挨拶する'],sids:['s0','s1']};
