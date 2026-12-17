@@ -341,7 +341,7 @@ if(v.release!==revision&&!["2.4","2.5","2.5.0","2.5.1","2.6.0","2.7.0","2.8.0","
 function save(){
  if(locked)return false;
  try{localStorage.setItem(key,JSON.stringify(db));return true}
- catch{$('warn').textContent='保存できません。設定から記録を書き出してください。';return false}
+ catch{locked=true;$('warn').textContent='保存に失敗したため、これ以上の記録上書きを停止しました。設定からバックアップを保存してください。';return false}
 }
 function loadRecords(){
  const previousDb=db;
