@@ -296,7 +296,7 @@ const PG=(function growthEngine(){
 })();
 function setGrowthPeriod(period,control){window.growthPeriod=period==="month"?"month":"day";const root=control?.closest(".growthHistory"),plot=root?.querySelector(".growthPlot");if(!plot)return;const scope=validAnalysisScope(analysisScope),p=senseProgress(analysisItems(scope)),date=NN.iso(day());plot.innerHTML=PG.chart(PG.trend(db,scope,p,date),date,window.growthPeriod)}
 const revision='2.14.3',safety=key+'.before-update';
-let locked=false,unsavedAfterLock=false;
+let locked=false,unsavedAfterLock=false,savedRevisionRaw=null;
 function valid(v){return recordObject(v)&&recordObject(v.cards)&&recordObject(v.days)&&Array.isArray(v.stats)&&[0,1].includes(v.tab)&&[0,1,2].includes(v.mode)}
 function recordObject(v){return v!==null&&typeof v==="object"&&!Array.isArray(v)}
 function recordCount(v){return Number.isSafeInteger(v)&&v>=0}
@@ -340,7 +340,7 @@ if(v.release!==revision&&!["2.4","2.5","2.5.0","2.5.1","2.6.0","2.7.0","2.8.0","
 }
 function save(){
  if(locked)return false;
- try{localStorage.setItem(key,JSON.stringify(db));try{sessionStorage.removeItem(key+'.unsaved-recovery')}catch{}return true}
+ try{const current=localStorage.getItem(key);if(current!==savedRevisionRaw){locked=true;unsavedAfterLock=true;try{sessionStorage.setItem(key+'.unsaved-recovery',JSON.stringify(db))}catch{}$('warn').textContent='別のタブで学習記録が更新されました。このタブの変更を一時退避し、保存を停止しました。記録を書き出して確認してください。';return false}const raw=JSON.stringify(db);localStorage.setItem(key,raw);savedRevisionRaw=raw;try{sessionStorage.removeItem(key+'.unsaved-recovery')}catch{}return true}
  catch{
   locked=true;unsavedAfterLock=true;
   try{sessionStorage.setItem(key+'.unsaved-recovery',JSON.stringify(db))}catch{}
@@ -351,7 +351,7 @@ function save(){
 function loadRecords(){
  const previousDb=db;
  try{
- const raw=localStorage.getItem(key);
+ const raw=localStorage.getItem(key);savedRevisionRaw=raw;
  if(raw){
  const v=JSON.parse(raw);
  if(!valid(v)||v.schema>2)throw Error();
@@ -371,6 +371,7 @@ function recoverUnsavedSession(){
  try{const raw=sessionStorage.getItem(key+'.unsaved-recovery');if(!raw)return false;const v=JSON.parse(raw);if(!validBackup(v))return false;db=v;locked=true;unsavedAfterLock=true;$('warn').textContent='未保存の変更を一時退避から回復しました。記録を書き出すか、設定から復元してください。';return true}catch{return false}
 }
 if(!recoverUnsavedSession())loadRecords();
+window.addEventListener('storage',event=>{if(event.key===key||event.key===null){let current;try{current=localStorage.getItem(key)}catch{current=Symbol('unavailable')}if(current!==savedRevisionRaw){locked=true;unsavedAfterLock=true;try{sessionStorage.setItem(key+'.unsaved-recovery',JSON.stringify(db))}catch{}$('warn').textContent='別のタブで学習記録が更新されました。このタブは読み取り専用です。変更があれば一時退避しました。記録を書き出して確認してください。'}}});
 const nnDates=()=>[];
 function nnWeight(c,i){const r=db.cards[c.id]||{};return Math.min(1,(c.t ? .8 : c.g<40 ? .9 : .6)+(i===0 ? .05 : 0)+(r.star ? .05 : 0))}
 const nnMode=m=>["choice","recall","written"][m]||"recall";
@@ -759,7 +760,7 @@ async function restore(b){
  const oldRaw=localStorage.getItem(key),stamp=Date.now();
  try{
   if(oldRaw!==null){localStorage.setItem(key+".before-restore-"+stamp,oldRaw);if(locked&&!unsavedAfterLock)localStorage.setItem(key+".corrupt-"+stamp,oldRaw)}
-  localStorage.setItem(key,JSON.stringify(nextDb));
+  const restoredRaw=JSON.stringify(nextDb);localStorage.setItem(key,restoredRaw);savedRevisionRaw=restoredRaw;
  }catch{locked=true;throw Error("storage")}
  db=nextDb;locked=false;unsavedAfterLock=false;try{sessionStorage.removeItem(key+'.unsaved-recovery')}catch{}
  const generations=[];for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k&&k.startsWith(key+".before-restore-"))generations.push(k)}
