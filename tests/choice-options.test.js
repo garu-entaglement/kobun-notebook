@@ -87,7 +87,7 @@ const originalRound={ids:[aliasTarget.id],i:0,m:0,results:[],q:{m:0,focus:0,ans:
 assert.equal(aliasCtx.validSavedRound(JSON.parse(JSON.stringify(originalRound))),true,'existing saved questions remain readable');
 const revealStart=html.indexOf('function revealAnswer('),revealEnd=html.indexOf('\nfunction senseLabel(',revealStart);
 assert.ok(revealStart>=0&&revealEnd>revealStart,'choice grading exists');
-const outcome={q:JSON.parse(JSON.stringify(aliasQ)),stopWatch:()=>{},draw:()=>{},grade:mark=>{outcome.mark=mark}};
+const outcome={locked:false,q:JSON.parse(JSON.stringify(aliasQ)),stopWatch:()=>true,draw:()=>{},grade:mark=>{outcome.mark=mark;return true}};
 vm.createContext(outcome);
 vm.runInContext(html.slice(revealStart,revealEnd)+'\nthis.reveal=revealAnswer;',outcome);
 outcome.reveal(outcome.q.options.indexOf(outcome.q.ans));
