@@ -339,7 +339,7 @@ if(v.release!==revision&&!["2.4","2.5","2.5.0","2.5.1","2.6.0","2.7.0","2.8.0","
  v.schema=2;v.release=revision;return v
 }
 function save(){
- if(locked)return false;
+ if(locked){unsavedAfterLock=true;try{sessionStorage.setItem(key+'.unsaved-recovery',JSON.stringify(db))}catch{}return false}
  try{const current=localStorage.getItem(key);if(current!==savedRevisionRaw){locked=true;unsavedAfterLock=true;try{sessionStorage.setItem(key+'.unsaved-recovery',JSON.stringify(db))}catch{}$('warn').textContent='別のタブで学習記録が更新されました。このタブの変更を一時退避し、保存を停止しました。記録を書き出して確認してください。';return false}const raw=JSON.stringify(db);localStorage.setItem(key,raw);savedRevisionRaw=raw;try{sessionStorage.removeItem(key+'.unsaved-recovery')}catch{}return true}
  catch{
   locked=true;unsavedAfterLock=true;
