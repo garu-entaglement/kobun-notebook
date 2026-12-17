@@ -106,3 +106,7 @@
 - Track backup export recency and show the result of requesting persistent browser storage.
 - Extend regression coverage for locked raw export, restore generations, and failed-commit preservation.
 - Validation: all direct Node test scripts pass in this candidate worktree.
+
+## 非公開 四択の校閲
+
+不正解の選択肢同士も表記を正規化して比較し、「準備」と「準備する」のような組み合わせを避けます。保存データやカードIDの変更はありません。選択肢生成と既存の回帰テストを実行しました。
