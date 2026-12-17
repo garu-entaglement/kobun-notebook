@@ -339,11 +339,12 @@ if(v.release!==revision&&!["2.4","2.5","2.5.0","2.5.1","2.6.0","2.7.0","2.8.0","
  v.schema=2;v.release=revision;return v
 }
 function save(){
- if(locked)return;
- try{localStorage.setItem(key,JSON.stringify(db))}
- catch{$('warn').textContent='保存できません。設定から記録を書き出してください。'}
+ if(locked)return false;
+ try{localStorage.setItem(key,JSON.stringify(db));return true}
+ catch{$('warn').textContent='保存できません。設定から記録を書き出してください。';return false}
 }
 function loadRecords(){
+ const previousDb=db;
  try{
  const raw=localStorage.getItem(key);
  if(raw){
@@ -352,8 +353,8 @@ function loadRecords(){
  if(v.release!==revision){const k=key+".before-adaptive-v1";if(localStorage.getItem(k)===null)localStorage.setItem(k,raw);localStorage.setItem(safety,raw)}
  db=adapt(v)
  }else db=adapt(db);
- save()
- }catch{locked=true;$('warn').textContent='記録を読み込めないため上書きを停止しました。設定でバックアップを確認してください。'}
+ if(!save())throw Error('migration save failed')
+ }catch{db=previousDb;locked=true;$('warn').textContent='記録を読み込めないため上書きを停止しました。設定でバックアップを確認してください。'}
 }
 function previous(){
  const raw=localStorage.getItem(key+".before-adaptive-v1")||localStorage.getItem(safety)||localStorage.getItem(key);
@@ -586,7 +587,11 @@ function make(c,m){
  }
  return o
 }
-function pause(){if(clock&&q){if(document.hidden)q.nnUnreliable=true;q.elapsed+=performance.now()-clock;clock=0;save()}}
+function pause(){if(clock&&q){
+ const target=q,priorClock=clock,priorElapsed=q.elapsed,priorUnreliable=q.nnUnreliable;
+ if(document.hidden)q.nnUnreliable=true;q.elapsed+=performance.now()-clock;clock=0;
+ if(!save()){q=target;target.elapsed=priorElapsed;if(priorUnreliable===undefined)delete target.nnUnreliable;else target.nnUnreliable=priorUnreliable;clock=priorClock}
+}}
 function resume(){if(q&&!clock&&!q.open&&q.ms==null&&!document.hidden&&!document.querySelector('dialog[open]'))clock=performance.now()}
 function stopWatch(){if(q.ms==null){pause();q.ms=Math.round(q.elapsed);save()}}
 document.addEventListener('visibilitychange',()=>document.hidden?pause():resume());window.addEventListener('pagehide',pause);window.addEventListener('pageshow',resume);
