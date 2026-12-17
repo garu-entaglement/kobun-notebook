@@ -1,21 +1,9 @@
+# 更新履歴
 
 ## 非公開データ保護レビュー修正
-バックアップの最終書き出し日時と、未作成・7日経過時の再保存案内を追加。
 
-ブラウザの永続保存要求ボタンを追加し、許可・拒否・非対応の結果を画面に表示。
+保存ロック中の書き出しは保存済み生データを出力し、復元前のデータは世代別に退避します。復元保存が失敗した場合はロックと既存データを維持します。
 
-複数タブの保存版を照合し、競合時は書き込みを止めて現在タブの未保存分を一時退避します。
-- 未保存変更をsessionStorageへ退避し、再読込後に読み取り専用で回復できるように変更。
-- 保存失敗後に入力中の変更を復旧用書き出しへ含め、保存済みの生データも同梱する。
-- 復元保存が失敗した場合はロックを維持し、原因を保存エラーとして表示する。
-- ロック中の書き出しは保存済みデータを出力。
-- 復元前の記録を世代別に退避し、ロック中の現データは破損スナップショットとして保存。
-
-## 非公開データ保護候補
-- 保存失敗後は記録上書きを停止。
-- ロック中のバックアップ書き出しは保存済みデータを出力。
-
-# 更新履歴
 
 ## v2.14.3 成長グラフの表示改善
 
@@ -111,3 +99,10 @@
 ## v1.0.0 古文帖の初版
 
 古文単語と、四択専用の古文常識を収録。
+
+## 2026-12-17 Draft data-protection review
+
+- Detect stale progress snapshots before writes and preserve in-session progress and study data for recovery.
+- Track backup export recency and show the result of requesting persistent browser storage.
+- Extend regression coverage for locked raw export, restore generations, and failed-commit preservation.
+- Validation: all direct Node test scripts pass in this candidate worktree.
