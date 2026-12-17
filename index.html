@@ -141,7 +141,7 @@ html.dark[data-notebook-palette]{scrollbar-color:var(--nb-line) var(--nb-bg)}
 <dialog id="help" aria-labelledby="helpTitle"><form method="dialog"><button>閉じる</button></form><h2 id="helpTitle">使い方</h2><p>「古文単語」か「古文常識」を選び、教材の「すべて」または「復習○枚のみ」から始めます。</p><details open><summary>出題形式</summary><ul><li>四択 — 意味を選びます。迷ったら「分からない」を使えます。</li><li>自己採点 — 見出しだけを見て全ての意味を思い出し、解説で言えた意味にチェックします。</li><li>自動採点 — 例文の下線部の意味を日本語で1つ答えます。その意味だけの結果を更新します。</li></ul><p>古文常識は四択・自己採点に対応。四択のみでは定着になりません。</p></details><details><summary>語義ごとの達成度</summary><p>6つの意味のうち2つを覚えたら2／6語義と数えます。自己採点・自動採点で確認した意味を集計します。間違えた意味は要復習です。全義習得のカード数も表示します。到達度は未学習0・学習済み10・認識済み25・想起済み60・習得済み80・長期定着100点の平均です。古文常識は自己採点で異なる2日に正解すると習得、長期定着は従来の条件です。</p><p>旧版の正誤・語義の履歴は保存し、定着は新しい日付別の自力想起記録から判定します。</p></details><details><summary>検索・例文・別解</summary><p>全体分析では古語・漢字・現代語で検索できます。一覧は検索するか「一覧を表示」を押すと開きます。解説にはカードの全語義・漢字・創作例文を表示します。自動採点の未登録の正しい訳は、解説を確かめてチェックで修正し、必要なら別解を登録できます。</p></details><details><summary>復習・記録の保存</summary><p>「復習○枚のみ」は要復習のカードだけ。「今日の復習」には復習日が来たカードも含みます。記録はこのブラウザに自動保存されます。同じ公開先の更新では引き継ぎます。端末変更前には設定で記録を書き出し、移動先で読み込んでください。</p></details><button type="button" class="primary wide" onclick="document.getElementById('help').close();lastModal=null;history.pushState({kobunNav:{view:2,depth:route().depth+1}},'');settings()">設定・バックアップを開く</button></dialog><script>
 function notebookPalette(){let k;try{k=localStorage.getItem("kobuncho.darkPalette")}catch{}return Object.hasOwn({"tokiwa":{"name":"常磐（標準）","head":"#1d2d27"},"graphite":{"name":"墨","head":"#242624"},"amber":{"name":"琥珀","head":"#302820"},"iris":{"name":"藍","head":"#1c2532"},"amethyst":{"name":"藤","head":"#292536"}},k)?k:"tokiwa"}
 function applyNotebookPalette(){const k=notebookPalette(),root=document.documentElement;root.dataset.notebookPalette=k;const select=document.getElementById("notebookPaletteSelect");if(select)select.value=k;document.querySelector('meta[name="theme-color"]')?.setAttribute("content",root.classList.contains("dark")?{"tokiwa":{"name":"常磐（標準）","head":"#1d2d27"},"graphite":{"name":"墨","head":"#242624"},"amber":{"name":"琥珀","head":"#302820"},"iris":{"name":"藍","head":"#1c2532"},"amethyst":{"name":"藤","head":"#292536"}}[k].head:"#123f3c");}
-function setNotebookPalette(k){if(!Object.hasOwn({"tokiwa":{"name":"常磐（標準）","head":"#1d2d27"},"graphite":{"name":"墨","head":"#242624"},"amber":{"name":"琥珀","head":"#302820"},"iris":{"name":"藍","head":"#1c2532"},"amethyst":{"name":"藤","head":"#292536"}},k))return;try{localStorage.setItem("kobuncho.darkPalette",k)}catch{}applyNotebookPalette()}
+function setNotebookPalette(k){if(!Object.hasOwn({"tokiwa":{"name":"常磐（標準）","head":"#1d2d27"},"graphite":{"name":"墨","head":"#242624"},"amber":{"name":"琥珀","head":"#302820"},"iris":{"name":"藍","head":"#1c2532"},"amethyst":{"name":"藤","head":"#292536"}},k))return;try{if(mayWrite())localStorage.setItem("kobuncho.darkPalette",k)}catch{}applyNotebookPalette()}
 function paletteSettings(){const k=notebookPalette();return '<label>ダークモードの配色 <select id="notebookPaletteSelect" onchange="setNotebookPalette(this.value)">'+Object.entries({"tokiwa":{"name":"常磐（標準）","head":"#1d2d27"},"graphite":{"name":"墨","head":"#242624"},"amber":{"name":"琥珀","head":"#302820"},"iris":{"name":"藍","head":"#1c2532"},"amethyst":{"name":"藤","head":"#292536"}}).map(([v,p])=>'<option value="'+v+'"'+(v===k?' selected':'')+'>'+p.name+'</option>').join('')+'</select></label><p class="hint">ライトモードには影響しません。選択はこのブラウザに保存されます。</p>'}
 function notebookStreak(days,today){
  const dates=[...new Set(days)].filter(d=>Number.isInteger(d)&&d<=today).sort((a,b)=>a-b),set=new Set(dates);
@@ -160,7 +160,7 @@ function setDark(on,saveChoice=true){
  el.innerHTML='<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">'+(on?'<circle cx="12" cy="12" r="4.4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.93 4.93l1.42 1.42M17.65 17.65l1.42 1.42M4.93 19.07l1.42-1.42M17.65 6.35l1.42-1.42"/>':'<path d="M20.8 14A9 9 0 0 1 10 3.2 9 9 0 1 0 20.8 14Z"/>')+'</svg>'
  el.title=on?'ライトモードに切り替え':'ダークモードに切り替え'
  el.setAttribute('aria-label',el.title);applyNotebookPalette()
- if(saveChoice)try{localStorage.setItem('kobuncho.theme',on?'dark':'light')}catch{}
+ if(saveChoice&&mayWrite())try{localStorage.setItem('kobuncho.theme',on?'dark':'light')}catch{}
 }
 try{setDark((localStorage.getItem('kobuncho.theme')||'light')==='dark',false)}catch{}
 
@@ -296,6 +296,29 @@ const PG=(function growthEngine(){
 })();
 function setGrowthPeriod(period,control){window.growthPeriod=period==="month"?"month":"day";const root=control?.closest(".growthHistory"),plot=root?.querySelector(".growthPlot");if(!plot)return;const scope=validAnalysisScope(analysisScope),p=senseProgress(analysisItems(scope)),date=NN.iso(day());plot.innerHTML=PG.chart(PG.trend(db,scope,p,date),date,window.growthPeriod)}
 const revision='2.14.3',safety=key+'.before-update';
+// Hold one exclusive Web Lock for the document lifetime. No unlocked fallback.
+function createWriterLease(name,manager){
+ let state="pending",release=null,started=null;
+ function acquire(){
+  if(started)return started;
+  started=new Promise(resolve=>{
+   if(state==="released"){resolve(false);return}
+   try{
+    if(typeof manager?.request!=="function"){state="unsupported";resolve(false);return}
+    Promise.resolve(manager.request(name,{mode:"exclusive",ifAvailable:true},lock=>{
+     if(state==="released"){resolve(false);return}
+     if(!lock){state="busy";resolve(false);return}
+     state="held";return new Promise(done=>{release=done;resolve(true)});
+    })).catch(()=>{if(state!=="released")state="error";resolve(false)});
+   }catch{state="error";resolve(false)}
+  });return started;
+ }
+ return {acquire,canWrite:()=>state==="held",state:()=>state,close(){state="released";const done=release;release=null;if(done)done()}};
+}
+function availableLockManager(){try{return navigator.locks}catch{return null}}
+const writerLease=createWriterLease("kobuncho:writer:v1",availableLockManager());
+function mayWrite(){return writerLease.canWrite()}
+function writerWarning(){return writerLease.state()==="busy"?"別のタブが保存権を持っています。このタブは読み取り専用です。他のタブを閉じて再読み込みしてください。":"ブラウザの排他ロックを取得できないため、記録を読み取り専用にしました。対応するブラウザで開いてください。"}
 let locked=false,unsavedAfterLock=false,savedRevisionRaw=null;
 function valid(v){return recordObject(v)&&recordObject(v.cards)&&recordObject(v.days)&&Array.isArray(v.stats)&&[0,1].includes(v.tab)&&[0,1,2].includes(v.mode)}
 function recordObject(v){return v!==null&&typeof v==="object"&&!Array.isArray(v)}
@@ -346,6 +369,7 @@ if(v.release!==revision&&!["2.4","2.5","2.5.0","2.5.1","2.6.0","2.7.0","2.8.0","
  v.schema=2;v.release=revision;return v
 }
 function save(){
+ if(!mayWrite()){locked=true;unsavedAfterLock=true;try{sessionStorage.setItem(key+".unsaved-recovery",JSON.stringify(db));$("warn").textContent="保存権がないため変更をタブ内に一時退避しました。閉じる前に書き出してください。"}catch{$("warn").textContent="保存権がなく、一時退避にも失敗しました。閉じる前に書き出してください。"}return false}
  if(locked){if(unsavedAfterLock)try{sessionStorage.setItem(key+'.unsaved-recovery',JSON.stringify(db))}catch{}return false}
  try{const current=localStorage.getItem(key);if(current!==savedRevisionRaw){locked=true;unsavedAfterLock=true;try{sessionStorage.setItem(key+'.unsaved-recovery',JSON.stringify(db))}catch{}$('warn').textContent='別のタブで学習記録が更新されました。このタブの変更を一時退避し、保存を停止しました。記録を書き出して確認してください。';return false}const raw=JSON.stringify(db);localStorage.setItem(key,raw);savedRevisionRaw=raw;try{sessionStorage.removeItem(key+'.unsaved-recovery')}catch{}return true}
  catch{
@@ -364,6 +388,7 @@ function loadRecords(){
    if(!validBackup(v)||!supportedVersion(v))throw Error("invalid or future data");
    db=adapt(structuredClone(v));readable=db;
    const nextRaw=JSON.stringify(db);
+   if(!mayWrite()){locked=true;return}
    if(nextRaw===raw)return;
    if(v.release!==revision){
     const k=key+".before-adaptive-v1";
@@ -374,6 +399,7 @@ function loadRecords(){
    localStorage.setItem(key,nextRaw);savedRevisionRaw=nextRaw;
   }else{
    db=adapt(db);
+   if(!mayWrite()){locked=true;return}
    if(localStorage.getItem(key)!==null)throw Error("stale initialization");
    const nextRaw=JSON.stringify(db);localStorage.setItem(key,nextRaw);savedRevisionRaw=nextRaw;
   }
@@ -393,8 +419,7 @@ const cards=data.flatMap((a,t)=>a.map(([w,v,g,id,n,sids,detail])=>({id,n,sids,de
 function recoverUnsavedSession(){
  try{const raw=sessionStorage.getItem(key+'.unsaved-recovery');if(!raw)return false;const v=JSON.parse(raw);if(!validBackup(v)||!supportedVersion(v))return false;try{savedRevisionRaw=localStorage.getItem(key)}catch{}db=v;locked=true;unsavedAfterLock=true;$('warn').textContent='未保存の変更を一時退避から回復しました。記録を書き出すか、設定から復元してください。';return true}catch{return false}
 }
-if(!recoverUnsavedSession())loadRecords();
-window.addEventListener('storage',event=>{if(event.key===key||event.key===null){let current;try{current=localStorage.getItem(key)}catch{current=Symbol('unavailable')}if(current!==savedRevisionRaw){if(!locked||unsavedAfterLock){unsavedAfterLock=true;try{sessionStorage.setItem(key+'.unsaved-recovery',JSON.stringify(db))}catch{}}locked=true;$('warn').textContent='別のタブで学習記録が更新されました。このタブは読み取り専用です。変更があれば一時退避しました。記録を書き出して確認してください。'}}});
+window.addEventListener('storage',event=>{if(event.key===key||event.key===null){if(!mayWrite())return;let current;try{current=localStorage.getItem(key)}catch{current=Symbol('unavailable')}if(current!==savedRevisionRaw){if(!locked||unsavedAfterLock){unsavedAfterLock=true;try{sessionStorage.setItem(key+'.unsaved-recovery',JSON.stringify(db))}catch{}}locked=true;$('warn').textContent='別のタブで学習記録が更新されました。このタブは読み取り専用です。変更があれば一時退避しました。記録を書き出して確認してください。'}}});
 const nnDates=()=>[];
 function nnWeight(c,i){const r=db.cards[c.id]||{};return Math.min(1,(c.t ? .8 : c.g<40 ? .9 : .6)+(i===0 ? .05 : 0)+(r.star ? .05 : 0))}
 const nnMode=m=>["choice","recall","written"][m]||"recall";
@@ -533,7 +558,7 @@ const notifyRelease=newsPatch===0;
 function updateBadge(){
  try{
   let status=localStorage.getItem(newsKey);
-  if(notifyRelease&&!status){status='unread';localStorage.setItem(newsKey,status)}
+  if(notifyRelease&&!status&&mayWrite()){status='unread';localStorage.setItem(newsKey,status)}
   renderNewsBadge(status!=='unread');
  }catch{renderNewsBadge(!notifyRelease)}
 }
@@ -547,7 +572,7 @@ function syncNewsBadge(){
 }
 function readNews(){
  renderNewsBadge(true);
- try{localStorage.setItem(newsKey,'read')}catch{}
+ try{if(mayWrite())localStorage.setItem(newsKey,'read')}catch{}
 }
 syncNewsBadge();
 window.addEventListener('storage',event=>{if(event.key===newsKey||event.key===null)syncNewsBadge()});
@@ -630,7 +655,7 @@ function pause(){if(!(clock&&q))return !locked;
  if(document.hidden)q.nnUnreliable=true;q.elapsed+=performance.now()-clock;clock=0;
  return save();
 }
-function resume(){if(!locked&&q&&!clock&&!q.open&&q.ms==null&&!document.hidden&&!document.querySelector('dialog[open]'))clock=performance.now()}
+function resume(){if(mayWrite()&&!locked&&q&&!clock&&!q.open&&q.ms==null&&!document.hidden&&!document.querySelector('dialog[open]'))clock=performance.now()}
 function stopWatch(){if(locked)return false;if(q.ms!=null)return true;if(!pause())return false;q.ms=Math.round(q.elapsed);return save()}
 document.addEventListener('visibilitychange',()=>document.hidden?pause():resume());window.addEventListener('pagehide',pause);window.addEventListener('pageshow',resume);
 const current=()=>byId[db.round.ids[db.round.i]];
@@ -764,6 +789,7 @@ function settings(){pause();
 function download(){let raw=null;if(locked){try{raw=localStorage.getItem(key)}catch{}if(raw===null&&!unsavedAfterLock)return alert('保存済みの生データを読み取れません。');}const body=locked?(unsavedAfterLock?JSON.stringify({app:key,db,previousRaw:raw,recovery:'unsaved-session'}):raw):JSON.stringify({app:key,db}),a=document.createElement('a');a.href=URL.createObjectURL(new Blob([body],{type:'application/json'}));a.download=locked?'kobun-recovery.json':'kobun-record.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000)}
 async function restore(b){
  if(!b.files[0])return;
+ if(!mayWrite())return alert("保存権がないため復元できません。他のタブを閉じて再読み込みしてください。");
  try{const x=JSON.parse(await b.files[0].text()),v=x.db;
  if(x.app!==key||!validBackup(v)||!supportedVersion(v)||![0,1].includes(v.tab)||![0,1,2].includes(v.mode)||!Array.isArray(v.stats)||!v.days||!Object.keys(v.cards).every(k=>/^[01]-[0-9]+$/.test(k)))throw Error();adapt(v);
  if(confirm('現在の学習記録を置き換えますか？ 有効な中断記録も引き継ぎます。')){
@@ -778,6 +804,7 @@ async function restore(b){
  safe.order=v.order;if(v.round)safe.round=v.round;safe.release=v.release;const nextDb=adapt(safe);
  let oldRaw,restoredRaw;
  try{
+  if(!mayWrite())throw Error('lease unavailable');
   oldRaw=localStorage.getItem(key);
   if(oldRaw!==savedRevisionRaw)throw Error("stale");
   if(oldRaw!==null){
@@ -821,7 +848,17 @@ function deckName(g){return deck20ById.get(g)?.name||titles[g]||"単語帳"}
 function deck20Label(g){const d=deck20ById.get(g);return d?d.primaryIds.size+"枚"+(d.reviewCount?"＋既出復習"+d.reviewCount+"枚":""):""}
 function deck20Match(c,g){return deck20ById.has(g)?deck20ById.get(g).ids.has(c.id):c.g===g}
 
-if(route())applyRoute(route(),true);else home()
+async function bootKobun(){
+ await writerLease.acquire();
+ if(!recoverUnsavedSession())loadRecords();
+ if(!mayWrite())locked=true;
+ syncNewsBadge();
+ if(route())applyRoute(route(),true);else home();
+ if(!mayWrite())$('warn').textContent=writerWarning();
+}
+window.addEventListener('pagehide',()=>writerLease.close());
+window.addEventListener('pageshow',event=>{if(event.persisted)location.reload()});
+bootKobun();
  
 
 function chooseBooks(){
