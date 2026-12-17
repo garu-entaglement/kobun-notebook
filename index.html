@@ -587,13 +587,14 @@ function make(c,m){
  }
  return o
 }
-function pause(){if(clock&&q){
+function pause(){if(!(clock&&q))return true;
  const target=q,priorClock=clock,priorElapsed=q.elapsed,priorUnreliable=q.nnUnreliable;
  if(document.hidden)q.nnUnreliable=true;q.elapsed+=performance.now()-clock;clock=0;
- if(!save()){q=target;target.elapsed=priorElapsed;if(priorUnreliable===undefined)delete target.nnUnreliable;else target.nnUnreliable=priorUnreliable;clock=priorClock}
-}}
+ if(save())return true;
+ target.elapsed=priorElapsed;if(priorUnreliable===undefined)delete target.nnUnreliable;else target.nnUnreliable=priorUnreliable;clock=priorClock;return false
+}
 function resume(){if(q&&!clock&&!q.open&&q.ms==null&&!document.hidden&&!document.querySelector('dialog[open]'))clock=performance.now()}
-function stopWatch(){if(q.ms==null){pause();q.ms=Math.round(q.elapsed);save()}}
+function stopWatch(){if(q.ms==null){if(!pause())return;const target=q,priorMs=q.ms;target.ms=Math.round(target.elapsed);if(!save())target.ms=priorMs}}
 document.addEventListener('visibilitychange',()=>document.hidden?pause():resume());window.addEventListener('pagehide',pause);window.addEventListener('pageshow',resume);
 const current=()=>byId[db.round.ids[db.round.i]];
 function switchMode(m){if((current().t&&m===2)||q.open||m===q.m)return;if(q.draft&&!confirm('入力中の答えを消して形式を変えますか？'))return;db.mode=db.round.m=m;if(db.round.retry)delete db.round.retry[current().id];delete db.round.q;draw()}
