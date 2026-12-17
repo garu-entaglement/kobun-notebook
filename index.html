@@ -340,8 +340,13 @@ if(v.release!==revision&&!["2.4","2.5","2.5.0","2.5.1","2.6.0","2.7.0","2.8.0","
 }
 function save(){
  if(locked)return false;
- try{localStorage.setItem(key,JSON.stringify(db));return true}
- catch{locked=true;unsavedAfterLock=true;$('warn').textContent='保存に失敗しました。未保存の変更はこの画面に保持しています。設定から記録を書き出し、ページを閉じないでください。';return false}
+ try{localStorage.setItem(key,JSON.stringify(db));try{sessionStorage.removeItem(key+'.unsaved-recovery')}catch{}return true}
+ catch{
+  locked=true;unsavedAfterLock=true;
+  try{sessionStorage.setItem(key+'.unsaved-recovery',JSON.stringify(db))}catch{}
+  $('warn').textContent='保存に失敗しました。未保存の変更は一時退避しました。設定から書き出して復旧してください。';
+  return false
+ }
 }
 function loadRecords(){
  const previousDb=db;
@@ -363,6 +368,10 @@ function previous(){
 }
 const cards=data.flatMap((a,t)=>a.map(([w,v,g,id,n,sids,detail])=>({id,n,sids,detail,t,w,v:v.split('|'),g}))),byId=Object.fromEntries(cards.map(c=>[c.id,c])),rec=c=>db.cards[c.id]??={},label=c=>(c.t?'常識':'単語')+' '+num(c.n),status=c=>{let r=rec(c);return !r.total?'未学習':nnFull(c)?'習得済み':'要復習'};
 loadRecords();
+function recoverUnsavedSession(){
+ try{const raw=sessionStorage.getItem(key+'.unsaved-recovery');if(!raw)return false;const v=JSON.parse(raw);if(!validBackup(v))return false;db=v;locked=true;unsavedAfterLock=true;$('warn').textContent='未保存の変更を一時退避から回復しました。記録を書き出すか、設定から復元してください。';return true}catch{return false}
+}
+recoverUnsavedSession();
 const nnDates=()=>[];
 function nnWeight(c,i){const r=db.cards[c.id]||{};return Math.min(1,(c.t ? .8 : c.g<40 ? .9 : .6)+(i===0 ? .05 : 0)+(r.star ? .05 : 0))}
 const nnMode=m=>["choice","recall","written"][m]||"recall";
@@ -753,7 +762,7 @@ async function restore(b){
   if(oldRaw!==null){localStorage.setItem(key+".before-restore-"+stamp,oldRaw);if(locked)localStorage.setItem(key+".corrupt-"+stamp,oldRaw)}
   localStorage.setItem(key,JSON.stringify(nextDb));
  }catch{locked=true;throw Error("storage")}
- db=nextDb;locked=false;unsavedAfterLock=false;
+ db=nextDb;locked=false;unsavedAfterLock=false;try{sessionStorage.removeItem(key+'.unsaved-recovery')}catch{}
  const generations=[];for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k&&k.startsWith(key+".before-restore-"))generations.push(k)}
  generations.sort().slice(0,Math.max(0,generations.length-3)).forEach(k=>localStorage.removeItem(k));
  home()
