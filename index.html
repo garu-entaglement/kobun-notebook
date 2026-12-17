@@ -367,11 +367,10 @@ function previous(){
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['{"app":"kobuncho.1","db":'+raw+'}'],{type:'application/json'}));a.download='kobun-before-update.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000)
 }
 const cards=data.flatMap((a,t)=>a.map(([w,v,g,id,n,sids,detail])=>({id,n,sids,detail,t,w,v:v.split('|'),g}))),byId=Object.fromEntries(cards.map(c=>[c.id,c])),rec=c=>db.cards[c.id]??={},label=c=>(c.t?'常識':'単語')+' '+num(c.n),status=c=>{let r=rec(c);return !r.total?'未学習':nnFull(c)?'習得済み':'要復習'};
-loadRecords();
 function recoverUnsavedSession(){
  try{const raw=sessionStorage.getItem(key+'.unsaved-recovery');if(!raw)return false;const v=JSON.parse(raw);if(!validBackup(v))return false;db=v;locked=true;unsavedAfterLock=true;$('warn').textContent='未保存の変更を一時退避から回復しました。記録を書き出すか、設定から復元してください。';return true}catch{return false}
 }
-recoverUnsavedSession();
+if(!recoverUnsavedSession())loadRecords();
 const nnDates=()=>[];
 function nnWeight(c,i){const r=db.cards[c.id]||{};return Math.min(1,(c.t ? .8 : c.g<40 ? .9 : .6)+(i===0 ? .05 : 0)+(r.star ? .05 : 0))}
 const nnMode=m=>["choice","recall","written"][m]||"recall";
