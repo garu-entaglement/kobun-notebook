@@ -302,6 +302,13 @@ function recordObject(v){return v!==null&&typeof v==="object"&&!Array.isArray(v)
 function recordCount(v){return Number.isSafeInteger(v)&&v>=0}
 function recordStats(v){return recordObject(v)&&["n","right","total","timed","step"].every(k=>v[k]===undefined||recordCount(v[k]))&&(v.right===undefined||v.n===undefined||v.right<=v.n)&&(v.timed===undefined||v.n===undefined||v.timed<=v.n)&&(v.time===undefined||Number.isFinite(v.time)&&v.time>=0)}
 function validBackup(v){return valid(v)&&Object.entries(v.days).every(([d,n])=>/^\d+$/.test(d)&&Number.isSafeInteger(+d)&&recordCount(n))&&v.stats.every(s=>s==null||recordStats(s))&&Object.values(v.cards).every(r=>recordStats(r)&&["scores","recognition"].every(k=>r[k]===undefined||recordObject(r[k])&&Object.values(r[k]).every(recordStats))&&(r.miss===undefined||Array.isArray(r.miss)&&r.miss.every(recordCount))&&(r.alias===undefined||Array.isArray(r.alias)&&r.alias.every(a=>Array.isArray(a)&&typeof a[0]==="string"&&recordCount(a[1]))))}
+function supportedVersion(v){
+ if(v.schema>2)return false;
+ if(typeof v.release!=="string"||!/^\d+(?:\.\d+){1,2}$/.test(v.release))return true;
+ const ver=v.release.split(".").map(Number),cur=revision.split(".").map(Number);
+ for(let i=0;i<3;i++){if((ver[i]||0)>(cur[i]||0))return false;if((ver[i]||0)<(cur[i]||0))return true}
+ return true
+}
 function validRound(r){
  if(!recordObject(r)||!Array.isArray(r.ids)||!r.ids.length||!r.ids.every(id=>typeof id==="string"&&Object.hasOwn(byId,id))||!Number.isInteger(r.i)||r.i<0||r.i>=r.ids.length||![0,1,2].includes(r.m)||!Array.isArray(r.results)||r.results.length<r.i||r.results.length>r.i+1)return false;
  if(!r.results.every((a,i)=>Array.isArray(a)&&a.length===4&&a[0]===r.ids[i]&&["yes","part","no"].includes(a[1])&&[0,1,2].includes(a[2])&&Number.isInteger(a[3])&&a[3]>=0&&a[3]<byId[a[0]].v.length))return false;
@@ -339,7 +346,7 @@ if(v.release!==revision&&!["2.4","2.5","2.5.0","2.5.1","2.6.0","2.7.0","2.8.0","
  v.schema=2;v.release=revision;return v
 }
 function save(){
- if(locked){unsavedAfterLock=true;try{sessionStorage.setItem(key+'.unsaved-recovery',JSON.stringify(db))}catch{}return false}
+ if(locked){if(unsavedAfterLock)try{sessionStorage.setItem(key+'.unsaved-recovery',JSON.stringify(db))}catch{}return false}
  try{const current=localStorage.getItem(key);if(current!==savedRevisionRaw){locked=true;unsavedAfterLock=true;try{sessionStorage.setItem(key+'.unsaved-recovery',JSON.stringify(db))}catch{}$('warn').textContent='別のタブで学習記録が更新されました。このタブの変更を一時退避し、保存を停止しました。記録を書き出して確認してください。';return false}const raw=JSON.stringify(db);localStorage.setItem(key,raw);savedRevisionRaw=raw;try{sessionStorage.removeItem(key+'.unsaved-recovery')}catch{}return true}
  catch{
   locked=true;unsavedAfterLock=true;
@@ -349,30 +356,45 @@ function save(){
  }
 }
 function loadRecords(){
- const previousDb=db;
+ let readable=null;
  try{
- const raw=localStorage.getItem(key);
- savedRevisionRaw=raw;
- if(raw){
- const v=JSON.parse(raw);
- if(!valid(v)||v.schema>2)throw Error();
- if(v.release!==revision){const k=key+".before-adaptive-v1";if(localStorage.getItem(k)===null)localStorage.setItem(k,raw);localStorage.setItem(safety,raw)}
- db=adapt(v)
- }else db=adapt(db);
- if(!save())throw Error('migration save failed')
- }catch{db=previousDb;locked=true;$('warn').textContent='記録を読み込めないため上書きを停止しました。設定でバックアップを確認してください。'}
+  const raw=localStorage.getItem(key);savedRevisionRaw=raw;
+  if(raw!==null){
+   const v=JSON.parse(raw);
+   if(!validBackup(v)||!supportedVersion(v))throw Error("invalid or future data");
+   db=adapt(structuredClone(v));readable=db;
+   const nextRaw=JSON.stringify(db);
+   if(nextRaw===raw)return;
+   if(v.release!==revision){
+    const k=key+".before-adaptive-v1";
+    if(localStorage.getItem(k)===null)localStorage.setItem(k,raw);
+    if(localStorage.getItem(safety)===null)localStorage.setItem(safety,raw);
+   }
+   if(localStorage.getItem(key)!==raw)throw Error("stale migration");
+   localStorage.setItem(key,nextRaw);savedRevisionRaw=nextRaw;
+  }else{
+   db=adapt(db);
+   if(localStorage.getItem(key)!==null)throw Error("stale initialization");
+   const nextRaw=JSON.stringify(db);localStorage.setItem(key,nextRaw);savedRevisionRaw=nextRaw;
+  }
+ }catch{
+  if(readable)db=readable;
+  locked=true;unsavedAfterLock=false;
+  $('warn').textContent='記録の読み込み・更新を完了できないため上書きを停止しました。設定から保存済みデータを書き出してください。';
+ }
 }
 function previous(){
- const raw=localStorage.getItem(key+".before-adaptive-v1")||localStorage.getItem(safety)||localStorage.getItem(key);
+ let raw;try{raw=localStorage.getItem(key+".before-adaptive-v1")||localStorage.getItem(safety)||localStorage.getItem(key)}catch{return alert('保存領域を読み取れません。')}
  if(!raw)return alert('保存された記録がありません。');
- const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['{"app":"kobuncho.1","db":'+raw+'}'],{type:'application/json'}));a.download='kobun-before-update.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000)
+ let body=raw,name='kobun-before-update-raw.json';try{const v=JSON.parse(raw);if(validBackup(v)){body=JSON.stringify({app:key,db:v,previousRaw:raw});name='kobun-before-update.json'}}catch{}
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([body],{type:'application/json'}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000)
 }
 const cards=data.flatMap((a,t)=>a.map(([w,v,g,id,n,sids,detail])=>({id,n,sids,detail,t,w,v:v.split('|'),g}))),byId=Object.fromEntries(cards.map(c=>[c.id,c])),rec=c=>db.cards[c.id]??={},label=c=>(c.t?'常識':'単語')+' '+num(c.n),status=c=>{let r=rec(c);return !r.total?'未学習':nnFull(c)?'習得済み':'要復習'};
 function recoverUnsavedSession(){
- try{const raw=sessionStorage.getItem(key+'.unsaved-recovery');if(!raw)return false;const v=JSON.parse(raw);if(!validBackup(v))return false;db=v;locked=true;unsavedAfterLock=true;$('warn').textContent='未保存の変更を一時退避から回復しました。記録を書き出すか、設定から復元してください。';return true}catch{return false}
+ try{const raw=sessionStorage.getItem(key+'.unsaved-recovery');if(!raw)return false;const v=JSON.parse(raw);if(!validBackup(v)||!supportedVersion(v))return false;try{savedRevisionRaw=localStorage.getItem(key)}catch{}db=v;locked=true;unsavedAfterLock=true;$('warn').textContent='未保存の変更を一時退避から回復しました。記録を書き出すか、設定から復元してください。';return true}catch{return false}
 }
 if(!recoverUnsavedSession())loadRecords();
-window.addEventListener('storage',event=>{if(event.key===key||event.key===null){let current;try{current=localStorage.getItem(key)}catch{current=Symbol('unavailable')}if(current!==savedRevisionRaw){locked=true;unsavedAfterLock=true;try{sessionStorage.setItem(key+'.unsaved-recovery',JSON.stringify(db))}catch{}$('warn').textContent='別のタブで学習記録が更新されました。このタブは読み取り専用です。変更があれば一時退避しました。記録を書き出して確認してください。'}}});
+window.addEventListener('storage',event=>{if(event.key===key||event.key===null){let current;try{current=localStorage.getItem(key)}catch{current=Symbol('unavailable')}if(current!==savedRevisionRaw){if(!locked||unsavedAfterLock){unsavedAfterLock=true;try{sessionStorage.setItem(key+'.unsaved-recovery',JSON.stringify(db))}catch{}}locked=true;$('warn').textContent='別のタブで学習記録が更新されました。このタブは読み取り専用です。変更があれば一時退避しました。記録を書き出して確認してください。'}}});
 const nnDates=()=>[];
 function nnWeight(c,i){const r=db.cards[c.id]||{};return Math.min(1,(c.t ? .8 : c.g<40 ? .9 : .6)+(i===0 ? .05 : 0)+(r.star ? .05 : 0))}
 const nnMode=m=>["choice","recall","written"][m]||"recall";
@@ -483,9 +505,9 @@ function senseProgress(items){
  })}return p
 }
 function progressText(a){const p=senseProgress(a);return '到達度 '+PG.fmt(PG.score(p))+'% ・ 習得 '+p.acquired+'/'+p.total+' ・ 定着 '+p.known+' ・ 要復習 '+p.review}
-function pgCapture(){if(locked)return;const date=NN.iso(day());let changed=false;
+function pgCapture(persist=true){if(locked)return;const date=NN.iso(day());let changed=false;
  for(const [key,p] of [["all",senseProgress(cards)],["vocab",senseProgress(cards.filter(c=>!c.t))],["common",senseProgress(cards.filter(c=>c.t))]])changed=PG.capture(db,key,p,date)||changed;
- if(changed)save()
+ if(changed&&persist)save()
 }
 function pgActivity(){
  const days=Array.from({length:7},(_,i)=>[NN.iso(day()-6+i),Math.max(0,Number(db.days[day()-6+i])||0)]),max=Math.max(1,...days.map(x=>x[1]));
@@ -551,6 +573,7 @@ function home(keep=false,chosen=null){pause();pgCapture();
  page(s+'</div>',chosen===null?0:7,keep,chosen)
 }
 function begin(g,f,ids=null,m=db.mode){
+ if(locked)return;
  let a=ids?ids.map(id=>byId[id]):pool(g).filter(c=>f==='review'?status(c)==='要復習':f==='new'?!rec(c).total:f==='star'?rec(c).star:f==='due'?isDue(c):true);
  if(!a.length)return alert('対象の項目はありません。');
  if(db.round&&!confirm('中断中の問題を終了しますか？ 採点済みの記録は残ります。'))return;
@@ -603,17 +626,15 @@ function make(c,m){
  }
  return o
 }
-function pause(){if(!(clock&&q))return true;
- const target=q,priorClock=clock,priorElapsed=q.elapsed,priorUnreliable=q.nnUnreliable;
+function pause(){if(!(clock&&q))return !locked;
  if(document.hidden)q.nnUnreliable=true;q.elapsed+=performance.now()-clock;clock=0;
- if(save())return true;
- target.elapsed=priorElapsed;if(priorUnreliable===undefined)delete target.nnUnreliable;else target.nnUnreliable=priorUnreliable;clock=priorClock;return false
+ return save();
 }
-function resume(){if(q&&!clock&&!q.open&&q.ms==null&&!document.hidden&&!document.querySelector('dialog[open]'))clock=performance.now()}
-function stopWatch(){if(q.ms==null){if(!pause())return;const target=q,priorMs=q.ms;target.ms=Math.round(target.elapsed);if(!save())target.ms=priorMs}}
+function resume(){if(!locked&&q&&!clock&&!q.open&&q.ms==null&&!document.hidden&&!document.querySelector('dialog[open]'))clock=performance.now()}
+function stopWatch(){if(locked)return false;if(q.ms!=null)return true;if(!pause())return false;q.ms=Math.round(q.elapsed);return save()}
 document.addEventListener('visibilitychange',()=>document.hidden?pause():resume());window.addEventListener('pagehide',pause);window.addEventListener('pageshow',resume);
 const current=()=>byId[db.round.ids[db.round.i]];
-function switchMode(m){if((current().t&&m===2)||q.open||m===q.m)return;if(q.draft&&!confirm('入力中の答えを消して形式を変えますか？'))return;db.mode=db.round.m=m;if(db.round.retry)delete db.round.retry[current().id];delete db.round.q;draw()}
+function switchMode(m){if(locked||(current().t&&m===2)||q.open||m===q.m)return;if(q.draft&&!confirm('入力中の答えを消して形式を変えますか？'))return;db.mode=db.round.m=m;if(db.round.retry)delete db.round.retry[current().id];delete db.round.q;draw()}
 function star(id,b){let r=rec(byId[id]);r.star=!r.star;b.textContent=r.star?'★':'☆';save()}
 const starBtn=c=>'<button class="star sub" aria-label="お気に入り" onclick="star(\''+c.id+'\',this)">'+(rec(c).star?'★':'☆')+'</button>';
 function draw(){
@@ -649,9 +670,9 @@ function draw(){
 }
 function typing(b){if(b.value.trim())stopWatch();q.draft=b.value;$('reveal').disabled=!q.draft.trim();save()}
 function revealAnswer(i){
- if(!q||q.open)return;stopWatch();q.open=true;q.skip=i===-1;q.pick=i;
+ if(locked||!q||q.open)return;if(!stopWatch())return;q.open=true;q.skip=i===-1;q.pick=i;
  if(q.skip)q.draft='';
- if(!q.m){q.correct=q.options[i]===q.ans;grade(q.correct?'yes':'no')}
+ if(!q.m){q.correct=q.options[i]===q.ans;if(!grade(q.correct?'yes':'no'))return}
  else{const a=match(current(),q.draft||'',q.m===2?q.focus:null);q.check=a.hits;q.auto=0;q.unknown=a.unknown;
  if(q.m===2){q.many=split(q.draft||'').length>1;q.other=!q.many&&a.hits.some((x,j)=>x&&j!==q.focus);q.auto=Number(!q.many&&a.hits[q.focus]);q.check=current().v.map((_,j)=>q.focus===j&&!!q.auto);if(q.many)q.unknown=[]}}
  draw()
@@ -688,7 +709,7 @@ function aliasChange(i){
  const a=match(c,q.draft||'',q.m===2?q.focus:null);q.auto=Number(!q.many&&a.hits[q.focus]);q.check[q.focus]=!!q.auto||(!before.hits[q.focus]&&q.check[q.focus]);q.other=!q.auto&&a.hits.some(Boolean);q.unknown=q.many?[]:a.unknown;draw()
 }
 function grade(result){
- if(q.graded)return;q.graded=true;
+ if(locked)return false;if(q.graded)return true;q.graded=true;
  const c=current(),r=rec(c),correct=result==='yes',mode=nnMode(q.m);
  if(r.legacyKnown===undefined)r.legacyKnown=!!r.ok;
  r.total=(r.total||0)+1;r.last=result;
@@ -709,14 +730,14 @@ function grade(result){
   r.ok=nnFull(c)
  }
  const st=db.stats[c.t?q.m===0?3:4:q.m]??={n:0,right:0,time:0,timed:0};st.n++;if(correct)st.right++;if(!q.skip&&!q.nnUnreliable&&Number.isFinite(q.ms)&&q.ms>=150&&q.ms<=120000){st.time+=q.ms;st.timed++}
- db.days[day()]=(db.days[day()]||0)+1;db.round.results.push([c.id,result,q.m,q.focus]);pgCapture();save()
+ db.days[day()]=(db.days[day()]||0)+1;db.round.results.push([c.id,result,q.m,q.focus]);pgCapture(false);return save()
 }
-function next(){if(!q?.open)return;
- if(q.m===2){if(q.check[q.focus]&&q.unknown?.length&&!confirm('未登録の訳を正解として記録しますか？'))return;grade(q.check[q.focus]?'yes':'no')}
- else if(q.m){if(q.unknown?.length&&q.check.every(Boolean)&&!confirm('未登録の訳があります。正解にしますか？'))return;grade(q.check.every(Boolean)?'yes':q.check.some(Boolean)?'part':'no')}
+function next(){if(locked||!q?.open)return;
+ if(q.m===2){if(q.check[q.focus]&&q.unknown?.length&&!confirm('未登録の訳を正解として記録しますか？'))return;if(!grade(q.check[q.focus]?'yes':'no'))return}
+ else if(q.m){if(q.unknown?.length&&q.check.every(Boolean)&&!confirm('未登録の訳があります。正解にしますか？'))return;if(!grade(q.check.every(Boolean)?'yes':q.check.some(Boolean)?'part':'no'))return}
  const a=db.round;delete a.q;if(++a.i<a.ids.length)return draw();
  const bad=a.results.filter(x=>x[1]!=='yes').map(x=>x[0]),retry=bad.length?'<button onclick="again()" class="primary wide">間違い・一部正解を解き直す</button>':'';
- last=bad;retryMap=Object.fromEntries(a.results.filter(x=>x[1]!=='yes').map(x=>[x[0],{m:x[2],focus:x[3]}]));delete db.round;save();
+ last=bad;retryMap=Object.fromEntries(a.results.filter(x=>x[1]!=='yes').map(x=>[x[0],{m:x[2],focus:x[3]}]));delete db.round;if(!save())return;
  page('<div class="study"><section><p class="tag">学習結果</p><h2>正解 '+(a.ids.length-bad.length)+' / '+a.ids.length+'</h2>'+retry+'<button class="wide" onclick="home()">教材一覧へ</button></section>'+a.results.map(([id,s,m,focus])=>'<details><summary>'+({yes:'○',part:'△',no:'×'})[s]+'　'+byId[id].w+'　<small>'+modes[m]+'</small></summary>'+definitions(byId[id],m===2?{m,focus,summary:true}:null)+'</details>').join('')+'</div>',5)
 }
 let last=[],retryMap={};function again(){begin(0,'retry',last)}
@@ -740,11 +761,11 @@ function single(id){if(db.round&&!confirm('中断中の問題を終了して始�
 function settings(){pause();
  page('<h2>設定</h2><section>'+paletteSettings()+'</section><section><div class="tag">古文帖　v2.14.3</div><h3>綾（あや）</h3><p>糸が織りなす模様のように、一つの言葉も文脈によって違う表情を見せます。語義ごとに例文を添えたこの版を「綾」と名付けました。</p></section><section><h3>学習記録</h3><p>このブラウザに自動保存します。端末や公開先を変える前に書き出してください。</p><button class="primary wide" onclick="download()">記録を書き出す</button><button class="wide" onclick="previous()">更新前の記録を書き出す</button><p class="muted">同じサイト・ブラウザでの更新時は記録を維持します。保存領域の消去や端末の変更に備えて、定期的に書き出してください。</p><label>記録を読み込む<input type="file" accept=".json" onchange="restore(this)"></label></section><section><h3>復習の仕組み</h3><p>各教材の「復習」は要復習のみ。「今日の復習」には復習日を迎えた習得済みの項目も含みます。優先10問は誤答・期限・未学習・定着確認を配分し、基本教材の重要度も考慮します。</p><p>単語の四択では収録訳のうち1つを選び、解説で他の意味も確認します。自己採点は見出しだけで全語義を答え、言えた意味をチェックします。自動採点では例文中の意味を一つだけ入力し、確定するとその語義の正誤と次の復習日を更新します。誤答・未確認の語義を優先します。古文常識は四択・自己採点に対応。四択のみでは定着になりません。</p><p>FSRS-6を基に語義・能力別に復習日を決定します。速度は30件以上の正解が集まった後に補助的に評価します。四択では定着を認定しません。</p><p>入力式は登録訳と照合します。正しい別解はチェックで修正し、必要なら登録できます。</p></section><section><h3>教材について</h3><p>語彙560語・常識110項目（用語と場面の2方向）・創作例文1284例。用例・訳・問題はこのアプリ用に作成。原典の引用や大学の実際の設問は含みません。</p><p>設計の参考にした出題意図　<a href="https://www.u-tokyo.ac.jp/content/400239144.pdf">東京大学 2026 国語</a> ／ <a href="https://www.kyoto-u.ac.jp/sites/default/files/inline-files/admissionsundergradpast_eqR07_eqdocumentsR07_1M01-e8e97446aa137ca75d2d65c9dbac845f.pdf">京都大学 2025 国語（文系）</a>。大学非公式。出題頻度順ではありません。</p><p>旧版と同じ見出しの記録を引き継ぎます。語義が追加・変更された場合は再確認の対象になります。累計には旧版の解答も含みます。</p></section>',2)
 }
-function download(){const raw=locked?localStorage.getItem(key):null;if(locked&&raw===null)return alert('保存済みの生データが見つかりません。');const body=locked?(unsavedAfterLock?JSON.stringify({app:key,db,previousRaw:raw,recovery:'unsaved-session'}):raw):JSON.stringify({app:key,db}),a=document.createElement('a');a.href=URL.createObjectURL(new Blob([body],{type:'application/json'}));a.download=locked?'kobun-recovery.json':'kobun-record.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000)}
+function download(){let raw=null;if(locked){try{raw=localStorage.getItem(key)}catch{}if(raw===null&&!unsavedAfterLock)return alert('保存済みの生データを読み取れません。');}const body=locked?(unsavedAfterLock?JSON.stringify({app:key,db,previousRaw:raw,recovery:'unsaved-session'}):raw):JSON.stringify({app:key,db}),a=document.createElement('a');a.href=URL.createObjectURL(new Blob([body],{type:'application/json'}));a.download=locked?'kobun-recovery.json':'kobun-record.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000)}
 async function restore(b){
  if(!b.files[0])return;
  try{const x=JSON.parse(await b.files[0].text()),v=x.db;
- if(x.app!==key||!validBackup(v)||v.schema>2||![0,1].includes(v.tab)||![0,1,2].includes(v.mode)||!Array.isArray(v.stats)||!v.days||!Object.keys(v.cards).every(k=>/^[01]-[0-9]+$/.test(k)))throw Error();adapt(v);
+ if(x.app!==key||!validBackup(v)||!supportedVersion(v)||![0,1].includes(v.tab)||![0,1,2].includes(v.mode)||!Array.isArray(v.stats)||!v.days||!Object.keys(v.cards).every(k=>/^[01]-[0-9]+$/.test(k)))throw Error();adapt(v);
  if(confirm('現在の学習記録を置き換えますか？ 有効な中断記録も引き継ぎます。')){
  const safe={cards:{},mode:v.mode,tab:v.tab,stats:[],days:{},nnTiming:NN.timingData(v.nnTiming),growth:PG.clean(v.growth)};
  for(const [id,r] of Object.entries(v.cards)){
@@ -754,14 +775,31 @@ async function restore(b){
  }
  v.stats.forEach((s,i)=>{if(s)safe.stats[i]={n:+s.n,right:+s.right,time:+s.time,timed:+s.timed}});
  for(const [d,n] of Object.entries(v.days))safe.days[+d]=+n;
- safe.order=v.order;if(v.round)safe.round=v.round;safe.release=v.release;const nextDb=adapt(safe),oldRaw=localStorage.getItem(key),stamp=Date.now();
+ safe.order=v.order;if(v.round)safe.round=v.round;safe.release=v.release;const nextDb=adapt(safe);
+ let oldRaw,restoredRaw;
  try{
-  if(oldRaw!==null){localStorage.setItem(key+'.before-restore-'+stamp,oldRaw);if(locked&&!unsavedAfterLock)localStorage.setItem(key+'.corrupt-'+stamp,oldRaw)}
-  const restoredRaw=JSON.stringify(nextDb);localStorage.setItem(key,restoredRaw);savedRevisionRaw=restoredRaw;
+  oldRaw=localStorage.getItem(key);
+  if(oldRaw!==savedRevisionRaw)throw Error("stale");
+  if(oldRaw!==null){
+   let validOld=false;try{validOld=validBackup(JSON.parse(oldRaw))}catch{}
+   const group=key+(validOld?".before-restore-":".corrupt-");
+   const stamp=Date.now();let archive=group+stamp,n=0;
+   while(localStorage.getItem(archive)!==null)archive=group+stamp+"-"+(++n);
+   localStorage.setItem(archive,oldRaw);
+  }
+  if(localStorage.getItem(key)!==oldRaw)throw Error("stale");
+  restoredRaw=JSON.stringify(nextDb);localStorage.setItem(key,restoredRaw);
  }catch{throw Error('storage')}
- db=nextDb;locked=false;unsavedAfterLock=false;try{sessionStorage.removeItem(key+'.unsaved-recovery')}catch{}
- const generations=[];for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k?.startsWith(key+'.before-restore-'))generations.push(k)}generations.sort().slice(0,Math.max(0,generations.length-3)).forEach(k=>localStorage.removeItem(k));home()
- }}catch(e){if(e.message==='storage')locked=true;alert(e.message==='storage'?'復元データを保存できませんでした。元の記録と退避データは保持しています。':'古文帖の記録ファイルを確認してください。')}
+ savedRevisionRaw=restoredRaw;db=nextDb;q=null;clock=0;locked=false;unsavedAfterLock=false;
+ // The primary write has succeeded. Cleanup failure must never report it as a failed restore.
+ try{sessionStorage.removeItem(key+'.unsaved-recovery')}catch{locked=true;$('warn').textContent='復元は保存されましたが、一時退避を削除できませんでした。再読み込み前に退避データを確認してください。'}
+ try{
+  const generations=[];for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k?.startsWith(key+'.before-restore-'))generations.push(k)}
+  generations.sort((a,b)=>{const x=a.slice((key+'.before-restore-').length).split('-').map(Number),y=b.slice((key+'.before-restore-').length).split('-').map(Number);return x[0]-y[0]||(x[1]||0)-(y[1]||0)});
+  generations.slice(0,Math.max(0,generations.length-3)).forEach(k=>localStorage.removeItem(k));
+ }catch{}
+ try{home()}catch{alert('復元は保存されました。画面を再読み込みしてください。')}
+ }}catch(e){if(e.message==='storage')locked=true;alert(e.message==='storage'?'復元データを保存できませんでした。元の記録を変更していません。別のタブの更新や空き容量を確認してください。':'古文帖の記録ファイルを確認してください。')}
 }
 const titles=["","心の揺れ","美意識と評価","人柄と距離","事態を見極める","見る・聞く・気づく","思案と決意","人の移動と別れ","伝言と交渉","敬意をたどる","宮仕えと暮らし","人物と身分","暮らしの空間","時間と季節","物語の鍵","程度と頻度","語り手の判断","文脈をつなぐ","現代語とのずれ","和歌の景物","用語｜宮廷の人々","用語｜政治と役目","用語｜御所と住まい","用語｜視線と調度","用語｜装いと移動","用語｜婚姻と人生","用語｜暦と時刻","用語｜和歌を読む","用語｜信仰と禁忌","用語｜四季の行事","場面｜宮廷の人々","場面｜政治と役目","場面｜御所と住まい","場面｜視線と調度","場面｜装いと移動","場面｜婚姻と人生","場面｜暦と時刻","場面｜和歌を読む","場面｜信仰と禁忌","場面｜四季の行事","補充｜動作と心の動き","補充｜行為と人間関係","補充｜動作と変化","補充｜感情と評価","補充｜性質と印象","補充｜様子と態度","補充｜人と物事","補充｜暮らしと言葉","補充｜程度と判断","補充｜語りと慣用表現","用語｜宮廷・儀礼の補充","場面｜宮廷・儀礼の補充","補充｜動詞・形容詞・副詞"];
 
