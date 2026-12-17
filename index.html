@@ -564,6 +564,7 @@ function forms(v){return v.split('/').flatMap(w=>{const plain=w.replace(/^（打
 // 同一語義の別表記から、四択で混同しやすい候補を除く。一段階だけ参照し、別の意味へ連鎖させない。
 const choiceRelated=(()=>{const out=new Map();for(const c of cards.filter(c=>c.t===0))for(const meaning of c.v){const words=[...new Set(forms(meaning))];for(const a of words){if(!out.has(a))out.set(a,new Set());for(const b of words)out.get(a).add(b)}}return out})();
 function choiceForms(values,t){const out=new Set(values.flatMap(forms));if(t===0)for(const v of [...out])for(const related of choiceRelated.get(v)||[])out.add(related);return out}
+function choiceContains(a,b){const clean=x=>norm(x).replace(/[・、,，。（）()]/g,'');a=clean(a);b=clean(b);return a.length>=2&&b.length>=2&&(a.includes(b)||b.includes(a))}
 function match(c,text,focus=null){
  const r=rec(c),hits=c.v.map(()=>false),unknown=[];
  for(const word of new Set(split(text))){
@@ -593,7 +594,9 @@ function make(c,m){
  const aliases=(r.alias||[]).flatMap(a=>typeof a[0]==='string'?[a[0]]:[]),avoid=choiceForms([...c.v,...aliases],c.t),ans=c.v[focus].split('/')[0],opts=[ans],used=choiceForms([ans],c.t);
  for(const d of shuffle(cards.filter(d=>d.t===c.t&&d.id!==c.id)).sort((a,b)=>Number(b.g===c.g)-Number(a.g===c.g))){
  if(d.v.some(v=>forms(v).some(x=>avoid.has(x))))continue;
- const v=d.v[0].split('/')[0],candidateForms=choiceForms([v],c.t);if([...candidateForms].some(x=>used.has(x)))continue;opts.push(v);candidateForms.forEach(x=>used.add(x));
+ const v=d.v[0].split('/')[0],candidateForms=choiceForms([v],c.t);if([...candidateForms].some(x=>used.has(x)))continue;
+ if(!c.t&&[...candidateForms].some(x=>[...avoid].some(y=>choiceContains(x,y))))continue;
+ opts.push(v);candidateForms.forEach(x=>used.add(x));
  if(opts.length===4)break
  }
  if(opts.length<4){o.m=1;return o}o.options=shuffle(opts);o.ans=ans
