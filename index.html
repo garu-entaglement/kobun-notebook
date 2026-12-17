@@ -351,7 +351,8 @@ function save(){
 function loadRecords(){
  const previousDb=db;
  try{
- const raw=localStorage.getItem(key);savedRevisionRaw=raw;
+ const raw=localStorage.getItem(key);
+ savedRevisionRaw=raw;
  if(raw){
  const v=JSON.parse(raw);
  if(!valid(v)||v.schema>2)throw Error();
@@ -730,21 +731,10 @@ function findWords(limit=8){
  $('list').innerHTML=a.slice(0,limit).map(c=>'<details><summary><b>'+c.w+'</b><small>'+label(c)+' · '+PG.labels[Math.min(...c.sids.map((_,i)=>PG.level(pgEvidence(c,i))))]+'</small><div>'+esc(c.v.find(v=>norm(v).includes(norm(search)))||c.v[0])+'</div></summary><div class="line">'+starBtn(c)+'<button onclick="single(\''+c.id+'\')">'+(c.t?'四択':modes[db.mode])+'で解く</button></div>'+definitions(c)+memo(c)+'</details>').join('')+(a.length>limit?'<button class="wide" onclick="findWords('+(limit+20)+')">さらに表示</button>':'')
 }
 function single(id){if(db.round&&!confirm('中断中の問題を終了して始めますか？'))return;delete db.round;db.tab=byId[id].t;begin(0,'single',[id])}
-function refreshBackupRecency(){const el=document.getElementById("backupRecency");if(!el)return;let raw;try{raw=localStorage.getItem(key+".last-export")}catch{}if(!raw){el.textContent="バックアップ未作成です。定期的に保存してください。";return}const stamp=Number(raw),date=new Date(stamp);if(!Number.isFinite(stamp)||!Number.isFinite(date.getTime())){el.textContent="最終書き出し日時を確認できません";return}const days=Math.floor((Date.now()-stamp)/86400000);el.textContent="最終書き出し："+date.toLocaleString("ja-JP")+(days>=7?"（7日以上経過。新しいバックアップを保存してください）":"")}
-async function requestStoragePersistence(){const status=document.getElementById("storagePersistenceStatus");if(!status)return;if(!navigator.storage?.persist){status.textContent="このブラウザは永続保存に対応していません";return}try{const ok=await navigator.storage.persist();status.textContent=ok?"永続保存が許可されました":"ブラウザが永続保存を許可しませんでした"}catch{status.textContent="永続保存を要求できませんでした"}}
 function settings(){pause();
- page('<h2>設定</h2><section>'+paletteSettings()+'</section><section><div class="tag">古文帖　v2.14.3</div><h3>綾（あや）</h3><p>糸が織りなす模様のように、一つの言葉も文脈によって違う表情を見せます。語義ごとに例文を添えたこの版を「綾」と名付けました。</p></section><section><h3>学習記録</h3><p>このブラウザに自動保存します。端末や公開先を変える前に書き出してください。</p><button class="primary wide" onclick="download()">記録を書き出す</button><p><button class="wide" onclick="requestStoragePersistence()">このブラウザで保存を保護</button><span id="storagePersistenceStatus" role="status">保存状態を確認中</span><p id="backupRecency" role="status"></p></p><button class="wide" onclick="previous()">更新前の記録を書き出す</button><p class="muted">同じサイト・ブラウザでの更新時は記録を維持します。保存領域の消去や端末の変更に備えて、定期的に書き出してください。</p><label>記録を読み込む<input type="file" accept=".json" onchange="restore(this)"></label></section><section><h3>復習の仕組み</h3><p>各教材の「復習」は要復習のみ。「今日の復習」には復習日を迎えた習得済みの項目も含みます。優先10問は誤答・期限・未学習・定着確認を配分し、基本教材の重要度も考慮します。</p><p>単語の四択では収録訳のうち1つを選び、解説で他の意味も確認します。自己採点は見出しだけで全語義を答え、言えた意味をチェックします。自動採点では例文中の意味を一つだけ入力し、確定するとその語義の正誤と次の復習日を更新します。誤答・未確認の語義を優先します。古文常識は四択・自己採点に対応。四択のみでは定着になりません。</p><p>FSRS-6を基に語義・能力別に復習日を決定します。速度は30件以上の正解が集まった後に補助的に評価します。四択では定着を認定しません。</p><p>入力式は登録訳と照合します。正しい別解はチェックで修正し、必要なら登録できます。</p></section><section><h3>教材について</h3><p>語彙560語・常識110項目（用語と場面の2方向）・創作例文1284例。用例・訳・問題はこのアプリ用に作成。原典の引用や大学の実際の設問は含みません。</p><p>設計の参考にした出題意図　<a href="https://www.u-tokyo.ac.jp/content/400239144.pdf">東京大学 2026 国語</a> ／ <a href="https://www.kyoto-u.ac.jp/sites/default/files/inline-files/admissionsundergradpast_eqR07_eqdocumentsR07_1M01-e8e97446aa137ca75d2d65c9dbac845f.pdf">京都大学 2025 国語（文系）</a>。大学非公式。出題頻度順ではありません。</p><p>旧版と同じ見出しの記録を引き継ぎます。語義が追加・変更された場合は再確認の対象になります。累計には旧版の解答も含みます。</p></section>',2);refreshBackupRecency()
+ page('<h2>設定</h2><section>'+paletteSettings()+'</section><section><div class="tag">古文帖　v2.14.3</div><h3>綾（あや）</h3><p>糸が織りなす模様のように、一つの言葉も文脈によって違う表情を見せます。語義ごとに例文を添えたこの版を「綾」と名付けました。</p></section><section><h3>学習記録</h3><p>このブラウザに自動保存します。端末や公開先を変える前に書き出してください。</p><button class="primary wide" onclick="download()">記録を書き出す</button><button class="wide" onclick="previous()">更新前の記録を書き出す</button><p class="muted">同じサイト・ブラウザでの更新時は記録を維持します。保存領域の消去や端末の変更に備えて、定期的に書き出してください。</p><label>記録を読み込む<input type="file" accept=".json" onchange="restore(this)"></label></section><section><h3>復習の仕組み</h3><p>各教材の「復習」は要復習のみ。「今日の復習」には復習日を迎えた習得済みの項目も含みます。優先10問は誤答・期限・未学習・定着確認を配分し、基本教材の重要度も考慮します。</p><p>単語の四択では収録訳のうち1つを選び、解説で他の意味も確認します。自己採点は見出しだけで全語義を答え、言えた意味をチェックします。自動採点では例文中の意味を一つだけ入力し、確定するとその語義の正誤と次の復習日を更新します。誤答・未確認の語義を優先します。古文常識は四択・自己採点に対応。四択のみでは定着になりません。</p><p>FSRS-6を基に語義・能力別に復習日を決定します。速度は30件以上の正解が集まった後に補助的に評価します。四択では定着を認定しません。</p><p>入力式は登録訳と照合します。正しい別解はチェックで修正し、必要なら登録できます。</p></section><section><h3>教材について</h3><p>語彙560語・常識110項目（用語と場面の2方向）・創作例文1284例。用例・訳・問題はこのアプリ用に作成。原典の引用や大学の実際の設問は含みません。</p><p>設計の参考にした出題意図　<a href="https://www.u-tokyo.ac.jp/content/400239144.pdf">東京大学 2026 国語</a> ／ <a href="https://www.kyoto-u.ac.jp/sites/default/files/inline-files/admissionsundergradpast_eqR07_eqdocumentsR07_1M01-e8e97446aa137ca75d2d65c9dbac845f.pdf">京都大学 2025 国語（文系）</a>。大学非公式。出題頻度順ではありません。</p><p>旧版と同じ見出しの記録を引き継ぎます。語義が追加・変更された場合は再確認の対象になります。累計には旧版の解答も含みます。</p></section>',2)
 }
-function download(){
- let payload;
- if(locked){
-  const raw=localStorage.getItem(key);
-  if(!raw)return alert('ロック中に保存済み記録を取得できません。データを書き出せないため、記録を初期化しないでください。');
-  if(unsavedAfterLock)payload=JSON.stringify({app:key,db,previousRaw:raw,recovery:'unsaved-session'});
-  else try{payload=JSON.stringify({app:key,db:JSON.parse(raw)})}catch{payload=raw}
- }else payload=JSON.stringify({app:key,db});
- const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([payload],{type:'application/json'}));a.download=locked?'kobun-record-recovery.json':'kobun-record.json';a.click();try{localStorage.setItem(key+".last-export",String(Date.now()))}catch{}refreshBackupRecency();setTimeout(()=>URL.revokeObjectURL(a.href),3000)
-}
+function download(){const raw=locked?localStorage.getItem(key):null;if(locked&&raw===null)return alert('保存済みの生データが見つかりません。');const body=locked?(unsavedAfterLock?JSON.stringify({app:key,db,previousRaw:raw,recovery:'unsaved-session'}):raw):JSON.stringify({app:key,db}),a=document.createElement('a');a.href=URL.createObjectURL(new Blob([body],{type:'application/json'}));a.download=locked?'kobun-recovery.json':'kobun-record.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000)}
 async function restore(b){
  if(!b.files[0])return;
  try{const x=JSON.parse(await b.files[0].text()),v=x.db;
@@ -758,16 +748,13 @@ async function restore(b){
  }
  v.stats.forEach((s,i)=>{if(s)safe.stats[i]={n:+s.n,right:+s.right,time:+s.time,timed:+s.timed}});
  for(const [d,n] of Object.entries(v.days))safe.days[+d]=+n;
- safe.order=v.order;if(v.round)safe.round=v.round;safe.release=v.release;const nextDb=adapt(safe);
- const oldRaw=localStorage.getItem(key),stamp=Date.now();
+ safe.order=v.order;if(v.round)safe.round=v.round;safe.release=v.release;const nextDb=adapt(safe),oldRaw=localStorage.getItem(key),stamp=Date.now();
  try{
-  if(oldRaw!==null){localStorage.setItem(key+".before-restore-"+stamp,oldRaw);if(locked&&!unsavedAfterLock)localStorage.setItem(key+".corrupt-"+stamp,oldRaw)}
+  if(oldRaw!==null){localStorage.setItem(key+'.before-restore-'+stamp,oldRaw);if(locked&&!unsavedAfterLock)localStorage.setItem(key+'.corrupt-'+stamp,oldRaw)}
   const restoredRaw=JSON.stringify(nextDb);localStorage.setItem(key,restoredRaw);savedRevisionRaw=restoredRaw;
- }catch{locked=true;throw Error("storage")}
+ }catch{throw Error('storage')}
  db=nextDb;locked=false;unsavedAfterLock=false;try{sessionStorage.removeItem(key+'.unsaved-recovery')}catch{}
- const generations=[];for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k&&k.startsWith(key+".before-restore-"))generations.push(k)}
- generations.sort().slice(0,Math.max(0,generations.length-3)).forEach(k=>localStorage.removeItem(k));
- home()
+ const generations=[];for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k?.startsWith(key+'.before-restore-'))generations.push(k)}generations.sort().slice(0,Math.max(0,generations.length-3)).forEach(k=>localStorage.removeItem(k));home()
  }}catch(e){if(e.message==='storage')locked=true;alert(e.message==='storage'?'復元データを保存できませんでした。元の記録と退避データは保持しています。':'古文帖の記録ファイルを確認してください。')}
 }
 const titles=["","心の揺れ","美意識と評価","人柄と距離","事態を見極める","見る・聞く・気づく","思案と決意","人の移動と別れ","伝言と交渉","敬意をたどる","宮仕えと暮らし","人物と身分","暮らしの空間","時間と季節","物語の鍵","程度と頻度","語り手の判断","文脈をつなぐ","現代語とのずれ","和歌の景物","用語｜宮廷の人々","用語｜政治と役目","用語｜御所と住まい","用語｜視線と調度","用語｜装いと移動","用語｜婚姻と人生","用語｜暦と時刻","用語｜和歌を読む","用語｜信仰と禁忌","用語｜四季の行事","場面｜宮廷の人々","場面｜政治と役目","場面｜御所と住まい","場面｜視線と調度","場面｜装いと移動","場面｜婚姻と人生","場面｜暦と時刻","場面｜和歌を読む","場面｜信仰と禁忌","場面｜四季の行事","補充｜動作と心の動き","補充｜行為と人間関係","補充｜動作と変化","補充｜感情と評価","補充｜性質と印象","補充｜様子と態度","補充｜人と物事","補充｜暮らしと言葉","補充｜程度と判断","補充｜語りと慣用表現","用語｜宮廷・儀礼の補充","場面｜宮廷・儀礼の補充","補充｜動詞・形容詞・副詞"];
