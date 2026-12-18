@@ -1,7 +1,7 @@
 // Keep a complete release together until the previous clients close.
 const ROOT = new URL('./', self.location.href);
 const PREFIX = 'kobun-notebook-pwa-' + ROOT.pathname + ':';
-const CACHE = PREFIX + 'rc-54f47b75aea91ac7';
+const CACHE = PREFIX + 'rc-62979f818ad992dc';
 const SHELL = ['index.html','manifest.webmanifest','icon-v2-192.png','icon-v2-512.png'];
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE).then(cache =>
