@@ -1,0 +1,26 @@
+CREATE TABLE invitations(token_hash TEXT PRIMARY KEY NOT NULL,email TEXT NOT NULL,expires INTEGER NOT NULL,used INTEGER);
+CREATE TABLE users(id TEXT PRIMARY KEY NOT NULL,issuer TEXT NOT NULL,subject TEXT NOT NULL,active INTEGER NOT NULL DEFAULT 1 CHECK(active IN(0,1)),role TEXT DEFAULT 'member' CHECK(role IN('member','admin')),UNIQUE(issuer,subject));
+CREATE TRIGGER capacity BEFORE INSERT ON users WHEN (SELECT count(*) FROM users)>=10 BEGIN SELECT RAISE(ABORT,'full'); END;
+CREATE TABLE devices(uid TEXT REFERENCES users(id), device TEXT, revoked INTEGER, PRIMARY KEY(uid,device)) WITHOUT ROWID;
+CREATE TABLE auth_sessions(token_hash TEXT PRIMARY KEY NOT NULL,uid TEXT NOT NULL,device TEXT NOT NULL,app TEXT NOT NULL CHECK(app IN('english','kobun')),csrf_hash TEXT NOT NULL,expires INTEGER NOT NULL,FOREIGN KEY(uid,device) REFERENCES devices(uid,device));
+CREATE TABLE streams(uid TEXT REFERENCES users(id),app TEXT CHECK(app IN('english','kobun')),epoch INTEGER NOT NULL DEFAULT 1,head INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(uid,app)) WITHOUT ROWID;
+CREATE TABLE study_events(uid TEXT,app TEXT,epoch INTEGER NOT NULL,seq INTEGER NOT NULL,id TEXT,device TEXT NOT NULL,device_seq INTEGER NOT NULL,kind TEXT NOT NULL CHECK(kind IN('grade','note','alias','favorite','round')),entity TEXT NOT NULL,rev INTEGER NOT NULL,body TEXT NOT NULL CHECK(json_valid(body)),digest TEXT NOT NULL,
+ PRIMARY KEY(uid,app,id),UNIQUE(uid,app,epoch,seq),UNIQUE(uid,app,epoch,device,device_seq),UNIQUE(uid,app,epoch,kind,entity,rev),
+ FOREIGN KEY(uid,app) REFERENCES streams(uid,app),FOREIGN KEY(uid,device) REFERENCES devices(uid,device)) WITHOUT ROWID;
+CREATE INDEX revisions ON study_events(uid,app,epoch,kind,entity,rev DESC);
+CREATE TRIGGER guard BEFORE INSERT ON study_events BEGIN
+ SELECT RAISE(ABORT,'conflict') WHERE NOT EXISTS(SELECT 1 FROM streams WHERE uid=NEW.uid AND app=NEW.app AND epoch=NEW.epoch AND head=NEW.seq-1)
+ OR NEW.rev<>1+coalesce((SELECT max(rev) FROM study_events WHERE uid=NEW.uid AND app=NEW.app AND epoch=NEW.epoch AND kind=NEW.kind AND entity=NEW.entity),0)
+ OR (NEW.kind='grade' AND NEW.rev<>1);
+END;
+CREATE TRIGGER advance AFTER INSERT ON study_events BEGIN
+ UPDATE streams SET head=NEW.seq WHERE uid=NEW.uid AND app=NEW.app;
+END;
+CREATE TABLE snapshots(uid TEXT,app TEXT,epoch INTEGER,seq INTEGER,digest TEXT NOT NULL,object_ref TEXT NOT NULL,PRIMARY KEY(uid,app,epoch,seq),FOREIGN KEY(uid,app) REFERENCES streams(uid,app)) WITHOUT ROWID;
+CREATE TABLE sync_log(at INTEGER NOT NULL,status INTEGER NOT NULL,event_count INTEGER NOT NULL);
+CREATE VIEW redeem AS SELECT NULL AS uid,NULL AS subject,NULL AS email,NULL AS token_hash WHERE 0;
+CREATE TRIGGER accept_invitation INSTEAD OF INSERT ON redeem BEGIN
+ UPDATE invitations SET used=unixepoch() WHERE token_hash=NEW.token_hash AND email=NEW.email AND used IS NULL AND expires>unixepoch();
+ SELECT RAISE(ABORT,'invite') WHERE changes()<>1;
+ INSERT INTO users(id,issuer,subject) VALUES(NEW.uid,'https://accounts.google.com',NEW.subject);
+END;
