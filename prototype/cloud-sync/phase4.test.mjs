@@ -158,7 +158,7 @@ test('development connection, two devices, growth and report rollback '+app,asyn
  PG.capture(local,'all',p,date)
  const books=[2,3].map(n=>({history:{days:{[date]:n}}}))
  const before=JSON.stringify(local)
- const client=(cred,uid,read)=>connect({app,PG,read,uid,csrf:cred.csrf,request:(path,opts)=>reportAPI(new Request(origin+path,{...opts,headers:{...opts.headers,origin,cookie:'__Host-sync='+cred.sid}}),{DB,origin,app})})
+ const client=(cred,uid,read)=>connect({app,PG,read,uid,csrf:cred.csrf,request:(path,opts)=>route(new Request(origin+path,{...opts,headers:{...opts.headers,origin,cookie:'__Host-sync='+cred.sid+'; __Host-proof='+cred.csrf}}),{DB,ORIGIN:origin,APP:app})})
  const runtime={window:{},PG,locked:false,nnLocked:false,progressWriteLocked:false,mayWrite:()=>true,db:local,libraryProgress:()=>books,sumProgress:()=>p,todayKey:()=>date,senseProgress:()=>p,cards:[],NN,day:()=>NN.dayNum(date),adapter:{connect:({read})=>client(c,'a',read)}}
  vm.runInNewContext(hook(app==='english').replace("await import('./prototype/cloud-sync/connect.mjs')","adapter"),runtime)
  const pc=await runtime.window.connectDevelopmentReport({uid:'a',csrf:c.csrf})
@@ -239,7 +239,7 @@ test('invitation through callback, two devices, transfer and rollback '+app,asyn
 })
 test('received file through existing restore function '+app,async()=>{
  const {applyBackup}=await import('./transfer.mjs')
- const raw=JSON.stringify(b),remote={app,raw,rev:1,digest:await hash(raw)}
+ const raw=JSON.stringify(b),remote={app,uid:'fixture',raw,rev:1,digest:await hash(raw)}
  const store=new Map(),localStorage={getItem:k=>store.get(k)??null,setItem:(k,v)=>store.set(k,v),removeItem:k=>store.delete(k),get length(){return store.size},key:i=>[...store.keys()][i]}
  const ctx={localStorage,sessionStorage:{removeItem(){}},mayWrite:()=>true,confirm:()=>true,alert:m=>{throw Error(m)},NN,PG:{clean:v=>v??{}},history:{replaceState(){}},location:{reload(){}},home(){},key:'kobuncho.1',savedRevisionRaw:null,validBackup:validators.backup,supportedVersion:validators.version,adapt:x=>x,byId:{'0-1':{sids:['a1']}},db:{},locked:false,unsavedAfterLock:false,clock:0,q:null,
  validStudyShape:validators.study,defaults:[{file:'words.tsv'}],extras:{},packaged:{},validSessionData:()=>false,formats:{},prefix:'test:',customKey:'extra',bookKey:b=>b.file,studyRevisionRaw:null,roundRevisionRaw:null,customRevisionRaw:null,nnLocked:false,progressWriteLocked:false}

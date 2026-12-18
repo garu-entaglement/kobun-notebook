@@ -4,7 +4,7 @@ import {hash} from './common.mjs'
 export function connect({app,PG,read,uid,csrf,request=fetch}){
  if(!uid||!csrf)throw Error('session')
  const call=async(method,b)=>{
-  const res=await request('/v1/report',{method,credentials:'same-origin',cache:'no-store',redirect:'error',headers:{'x-csrf':csrf,'content-type':'application/json'},body:b&&JSON.stringify(b)})
+  const res=await request('/v1/report',{method,credentials:'same-origin',cache:'no-store',redirect:'error',headers:{'x-notebook':'1','x-csrf':csrf,'content-type':'application/json'},body:b&&JSON.stringify(b)})
   if(!res.ok)throw Error('report '+res.status)
   return res.json()
  }
