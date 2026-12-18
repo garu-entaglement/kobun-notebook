@@ -40,10 +40,23 @@ export async function route(req,env,provider){
  if(req.headers.get('x-csrf')!==cred.csrf)return json(403)
  if(path==='/v1/logout'&&req.method==='POST')return cookies(json(200),await logout(DB,cred),cookie('proof','',0))
  if(path==='/v1/report')return await reportAPI(req,{DB,origin,app})
- if(path!=='/v1/records')return json(404)
+ if(path!=='/v1/records'&&path!=='/v1/records/confirm')return json(404)
  const query=(sql,...a)=>DB.prepare(sql).bind(...a)
- const guard=`SELECT s.uid,s.app,t.epoch FROM auth_sessions s JOIN users u ON u.id=s.uid JOIN devices d ON d.uid=s.uid AND d.device=s.device JOIN streams t ON t.uid=s.uid AND t.app=s.app WHERE s.token_hash=? AND s.csrf_hash=? AND s.app=? AND s.expires>unixepoch() AND u.active=1 AND d.revoked IS NULL`
+ const guard=`SELECT s.uid,s.app,t.epoch,s.device FROM auth_sessions s JOIN users u ON u.id=s.uid JOIN devices d ON d.uid=s.uid AND d.device=s.device JOIN streams t ON t.uid=s.uid AND t.app=s.app WHERE s.token_hash=? AND s.csrf_hash=? AND s.app=? AND s.expires>unixepoch() AND u.active=1 AND d.revoked IS NULL`
  const args=[await hash(cred.sid),await hash(cred.csrf),app]
+ if(path==='/v1/records/confirm'){
+  if(req.method!=='POST')return json(405)
+  const b=await read(req,1024)
+  if(b?.uid!==user.uid||b.app!==app||!Number.isSafeInteger(b.rev)||b.rev<1||!Number.isSafeInteger(b.epoch)||typeof b.digest!=='string'||!/^[a-f0-9]{64}$/.test(b.digest))return json(400)
+  const ack=await query(`INSERT INTO device_bases(uid,app,epoch,device,rev,digest,confirmed)
+   SELECT g.uid,g.app,g.epoch,g.device,v.rev,v.digest,unixepoch()
+   FROM (${guard}) g JOIN transfers v USING(uid,app,epoch)
+   WHERE g.epoch=? AND v.rev=? AND v.digest=?
+   AND v.rev=(SELECT max(t.rev) FROM transfers t WHERE t.uid=g.uid AND t.app=g.app AND t.epoch=g.epoch)
+   ON CONFLICT(uid,app,epoch,device) DO UPDATE SET rev=excluded.rev,digest=excluded.digest,confirmed=excluded.confirmed
+   WHERE device_bases.rev<=excluded.rev`,...args,b.epoch,b.rev,b.digest).run()
+  return ack.meta.changes===1?json(200,{rev:b.rev,digest:b.digest}):json(409)
+ }
  if(req.method==='GET'){
   const revision=u.searchParams.get('rev')
   if(revision!==null&&!/^[1-9]\d{0,8}$/.test(revision))return json(400)
@@ -59,7 +72,11 @@ export async function route(req,env,provider){
  let p
  try{p=await preview(b.raw)}catch{return json(400)}
  if(p.app!==app)return json(400)
- const r=await query(`INSERT INTO transfers(uid,app,epoch,rev,raw,digest) SELECT uid,app,epoch,?,?,? FROM (${guard}) g WHERE g.epoch=? AND ?=coalesce((SELECT max(rev) FROM transfers v WHERE v.uid=g.uid AND v.app=g.app AND v.epoch=g.epoch),0) ON CONFLICT DO NOTHING`,b.rev+1,b.raw,p.digest,...args,b.epoch,b.rev).run()
+ if(b.rev>0&&(typeof b.parent!=='string'||!/^[a-f0-9]{64}$/.test(b.parent)))return json(409)
+ const r=await query(`INSERT INTO transfers(uid,app,epoch,rev,raw,digest) SELECT uid,app,epoch,?,?,? FROM (${guard}) g WHERE g.epoch=? AND ?=coalesce((SELECT max(rev) FROM transfers v WHERE v.uid=g.uid AND v.app=g.app AND v.epoch=g.epoch),0)
+ AND (?=0 OR EXISTS(SELECT 1 FROM device_bases x JOIN transfers t USING(uid,app,epoch,rev)
+ WHERE x.uid=g.uid AND x.app=g.app AND x.epoch=g.epoch AND x.device=g.device AND x.rev=? AND x.digest=? AND t.digest=x.digest))
+ ON CONFLICT DO NOTHING`,b.rev+1,b.raw,p.digest,...args,b.epoch,b.rev,b.rev,b.rev,b.parent??null).run()
  return r.meta.changes===1?json(200,{rev:b.rev+1,digest:p.digest}):json(409)
  }catch(e){return json(e.message==='size'?413:e instanceof SyntaxError?400:path==='/v1/callback'?403:503)}
 }

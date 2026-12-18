@@ -13,13 +13,18 @@ export function client(app,request=fetch){
  }
  return {login:invite=>call('login','POST',{invite}),logout:()=>call('logout','POST'),
   async init(){const next=await call('session');if(next.app!==app||session&&session.uid!==next.uid)throw Error('scope');session=next;return session.uid},get,
+  async confirmBase({uid,app:target,epoch,rev,digest}){
+   if(uid!==session.uid||target!==app)throw Error('scope')
+   const ack=await call('records/confirm','POST',{uid,app,epoch,rev,digest})
+   if(ack.rev!==rev||ack.digest!==digest)throw Error('integrity')
+  },
   async push(base,raw){
    const {uid,epoch,rev}=base
    if(uid!==session.uid||(await preview(raw)).app!==app)throw Error('scope')
    if(base.app!==app)throw Error('scope')
    // Resolve an uncertain response by matching the exact newly committed revision.
    let ack
-   try{ack=await call('records','PUT',{uid,app,epoch,rev,raw})}
+   try{ack=await call('records','PUT',{uid,app,epoch,rev,raw,parent:base.digest})}
    catch(error){
     if(!(error instanceof TypeError||error instanceof SyntaxError||error.message==='503'))throw error
     let stored
@@ -87,6 +92,7 @@ export function openPanel(options){
   current=null
   current=await api.get()
   const raw=read(),mode=direction(localStorage,current,raw)
+  if(mode==='send')await api.confirmBase(current)
   status.style.whiteSpace='pre-line'
   status.textContent='端末　'+describe(raw)+'\n'+(current.rev?'共有版 '+current.rev+'　'+describe(current.raw)+'\n'+new Date(current.created*1000).toLocaleString('ja-JP'):'共有記録はまだありません。')+
     (mode==='diverged'?'\n共有版を取り込むまで送信は保留します。端末の記録は取り込み前に退避します。':mode==='same'?'\n記録は一致しています。':'')
@@ -119,12 +125,15 @@ export function openPanel(options){
    const raw=read()
    const mode=direction(localStorage,current,raw)
    if(mode==='diverged'){status.textContent='送信を停止しました。端末の記録を書き出し、共有版と比較してください。';return}
-   if(mode==='same'){bind();remember(localStorage,current);status.textContent='共有版とこの端末の記録は一致しています。';return}
+   if(mode==='same'){bind();remember(localStorage,current);await api.confirmBase(current);status.textContent='共有版とこの端末の記録は一致しています。';return}
    if(!confirm('この端末の記録を新しい共有版として保存しますか？ 以前の版も残ります。'))return
    bind()
    if(raw!==read())throw Error('changed')
+   if(mode==='send')await api.confirmBase(current)
+   if(read()!==raw||direction(localStorage,current,raw)!==mode)throw Error('changed')
    const saved=await api.push(current,raw)
    try{remember(localStorage,saved)}catch{throw Error('checkpoint')}
+   await api.confirmBase(saved)
    await refresh()
   })
   action('共有版を取り込む',async()=>{
@@ -134,6 +143,7 @@ export function openPanel(options){
    if(!confirm('端末の記録を退避して共有版を読み込みますか？ 自動合算は行いません。'))return
    bind()
    const ok=await applyBackup({...options,remote:next})
+   if(ok)await api.confirmBase(next)
    status.textContent=ok?'共有版 '+next.rev+' を取り込みました。':'取り込みは確定していません。'
   })
   action('以前の共有版を書き出す',async()=>{
