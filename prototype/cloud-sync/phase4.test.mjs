@@ -32,13 +32,22 @@ test('one-time PKCE challenge, browser binding, session isolation and logout',as
   nonce=p.get('nonce');challenge=p.get('code_challenge')
   return {state:p.get('state'),browser:cookieValue(b.cookie),code:'synthetic',device:t('d')}
  }
- const req=await attempt()
+ db.exec("DELETE FROM users")
+ const invite=t('i')
+ db.prepare("INSERT INTO invitations VALUES(?,?,unixepoch()+60,NULL)").run(await hash(invite),'x@example.invalid')
+ await assert.rejects(finishLogin(DB,c,{...await attempt(),invite:t('z')}))
+ db.exec("CREATE TRIGGER failjoin BEFORE INSERT ON auth_sessions BEGIN SELECT RAISE(ABORT,'disk'); END;")
+ await assert.rejects(finishLogin(DB,c,{...await attempt(),invite}))
+ assert.equal(db.prepare('SELECT used FROM invitations').get().used,null)
+ assert.equal(db.prepare('SELECT count(*) n FROM users').get().n,0)
+ db.exec('DROP TRIGGER failjoin')
+ const req={...await attempt(),invite}
  await assert.rejects(finishLogin(DB,c,{...req,browser:t('x')}))
  const r=await Promise.allSettled([finishLogin(DB,c,req),finishLogin(DB,c,req)])
  assert.equal(r.filter(x=>x.status==='fulfilled').length,1)
  const s=r.find(x=>x.status==='fulfilled').value
  assert.match(s.cookie,/Secure; HttpOnly; SameSite=Lax/);const cred={sid:cookieValue(s.cookie),csrf:s.csrf,app:'english'}
- assert.equal((await authContext(DB,cred)).uid,'user')
+ assert.equal((await authContext(DB,cred)).uid,s.uid);assert.ok(db.prepare('SELECT used FROM invitations').get().used)
  await assert.rejects(authContext(DB,{...cred,app:'kobun'}))
  await assert.rejects(authContext(DB,{...cred,csrf:t('x')}))
  assert.equal(db.prepare('SELECT count(*) n FROM devices').get().n,1)
@@ -129,4 +138,48 @@ test('legacy baseline and sequential NN replay '+app,async()=>{
  const duplicate={...events[0],seq:121};await assert.rejects(project(NN,p,[duplicate]))
  const {seq,digest,...body}=events[0];body.entity='old';body.payload.day=1
  await assert.rejects(project(NN,p,[{...body,seq:121,digest:await hash(JSON.stringify(body))}]))
+})
+
+import {reportAPI} from './reports.mjs'
+import {connect} from './connect.mjs'
+import {build,hook} from './build-dev.mjs'
+import vm from 'node:vm'
+test('development connection, two devices, growth and report rollback '+app,async()=>{
+ const {db,DB,c,other}=await setupArchives(app)
+ const origin='https://test.invalid'
+ const src=source.slice(source.indexOf('const PG=(function growthEngine(){'),source.indexOf('function setGrowthPeriod('))
+ const ctx=vm.createContext({window:{}})
+ vm.runInContext(src,ctx)
+ const PG=vm.runInContext('PG',ctx)
+ const html=build(source);assert.ok(html.includes(hook(app==='english')))
+ for(const m of html.matchAll(/<script(?: [^>]*)?>([\s\S]*?)<\/script>/g))if(m[1].includes('connectDevelopmentReport'))new vm.Script(m[1])
+ const p=PG.blank();p.total=300;p.importantTotal=250;p.points=900;p.identity=[['new',1]]
+ const date='2026-12-18',local={growth:{all:{'2026-12-15': [1.2,0,0,1.2,300,250,1.2]}},daily:{[date]:{choice:{total:5,right:4}}},stats:[{n:5,right:4}],days:{[NN.dayNum(date)]:5}}
+ PG.capture(local,'all',p,date)
+ const books=[2,3].map(n=>({history:{days:{[date]:n}}}))
+ const before=JSON.stringify(local)
+ const client=(cred,uid,read)=>connect({app,PG,read,uid,csrf:cred.csrf,request:(path,opts)=>reportAPI(new Request(origin+path,{...opts,headers:{...opts.headers,origin,cookie:'__Host-sync='+cred.sid}}),{DB,origin,app})})
+ const runtime={window:{},PG,locked:false,nnLocked:false,progressWriteLocked:false,mayWrite:()=>true,db:local,libraryProgress:()=>books,sumProgress:()=>p,todayKey:()=>date,senseProgress:()=>p,cards:[],NN,day:()=>NN.dayNum(date),adapter:{connect:({read})=>client(c,'a',read)}}
+ vm.runInNewContext(hook(app==='english').replace("await import('./prototype/cloud-sync/connect.mjs')","adapter"),runtime)
+ const pc=await runtime.window.connectDevelopmentReport({uid:'a',csrf:c.csrf})
+ const phoneCred={...c,sid:t('f')}
+ db.prepare("INSERT INTO devices VALUES('a','phone',NULL)").run()
+ db.prepare("INSERT INTO auth_sessions VALUES(?,'a','phone',?,?,unixepoch()+60)").run(await hash(phoneCred.sid),app,await hash(c.csrf))
+ const phone=client(phoneCred,'a')
+ const first=await pc.view('day')
+ assert.equal(await pc.publish(first),1)
+ for(const period of ['day','month']){
+  const {report}=await phone.view(period)
+  assert.equal(report.total,5);assert.deepEqual(report.days,{[date]:5})
+  assert.deepEqual(report.stats,app==='english'?local.daily:local.stats)
+  assert.equal(report.chart,PG.chart(PG.displayTrend(local,'all',p,date),date,period))
+ }
+ assert.equal((await client(other,'b').view('day')).report,null)
+ await assert.rejects(pc.publish(first),/409/)
+ db.exec("CREATE TRIGGER failreport BEFORE UPDATE ON reports BEGIN SELECT RAISE(ABORT,'disk'); END;")
+ await assert.rejects(pc.publish({rev:1,epoch:1}),/503/)
+ assert.equal((await phone.view('day')).rev,1)
+ assert.equal(JSON.stringify(local),before)
+ db.exec("DROP TRIGGER failreport; UPDATE reports SET body='{}'")
+ await assert.rejects(phone.view('day'),/503/)
 })

@@ -40,3 +40,10 @@ CREATE TABLE legacy_baselines(uid TEXT,app TEXT,epoch INTEGER,digest TEXT NOT NU
 CREATE TRIGGER baseline_guard BEFORE INSERT ON legacy_baselines BEGIN
  SELECT RAISE(ABORT,'baseline conflict') WHERE NOT EXISTS(SELECT 1 FROM streams WHERE uid=NEW.uid AND app=NEW.app AND epoch=NEW.epoch AND head=0);
 END;
+
+CREATE TABLE reports(uid TEXT,app TEXT,epoch INTEGER,rev INTEGER NOT NULL,body TEXT NOT NULL,digest TEXT NOT NULL,PRIMARY KEY(uid,app,epoch),FOREIGN KEY(uid,app) REFERENCES streams(uid,app)) WITHOUT ROWID;
+CREATE VIEW enroll AS SELECT NULL AS uid,NULL AS subject,NULL AS email,NULL AS invite,NULL AS device,NULL AS app,NULL AS token_hash,NULL AS csrf_hash,NULL AS expires WHERE 0;
+CREATE TRIGGER enroll_insert INSTEAD OF INSERT ON enroll BEGIN
+ INSERT INTO redeem VALUES(NEW.uid,NEW.subject,NEW.email,NEW.invite);
+ INSERT INTO start_session VALUES(NEW.uid,NEW.device,NEW.app,NEW.token_hash,NEW.csrf_hash,NEW.expires);
+END;

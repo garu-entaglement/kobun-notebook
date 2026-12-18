@@ -23,7 +23,7 @@ export async function googleExchange({code,verifier,client,secret,redirect},fetc
  return body.id_token
 }
 // c.jwks comes only from a trusted server-side Google key cache. c.exchange is a server-side adapter.
-export async function finishLogin(DB,c,{state,browser,code,device}){
+export async function finishLogin(DB,c,{state,browser,code,device,invite}){
  configCheck(c)
  if(!isToken(state)||!isToken(browser)||typeof code!=='string'||!code||code.length>4096||!isToken(device))throw Error('input')
  const challenge=await stmt(DB,'DELETE FROM login_challenges WHERE state_hash=? AND browser_hash=? AND app=? AND expires>unixepoch() RETURNING nonce,verifier',await hash(state),await hash(browser),c.app).first()
@@ -31,10 +31,13 @@ export async function finishLogin(DB,c,{state,browser,code,device}){
  const jwt=await (c.exchange??googleExchange)({...c,code,verifier:challenge.verifier})
  const claims=await verifyIdToken(jwt,{client:c.client,nonce:challenge.nonce,jwks:c.jwks})
  const user=await stmt(DB,'SELECT id FROM users WHERE issuer=? AND subject=? AND active=1',claims.iss,claims.sub).first()
- if(!user)throw Error('invitation required')
+ if(!user&&!isToken(invite))throw Error('invitation required')
+ const uid=user?.id??crypto.randomUUID()
  const sid=token(),csrf=token(),expires=Math.floor(Date.now()/1000)+3600
- await stmt(DB,'INSERT INTO start_session VALUES(?,?,?,?,?,?)',user.id,device,c.app,await hash(sid),await hash(csrf),expires).run()
- return {cookie:cookie('__Host-sync',sid,3600),clearLogin:cookie('__Host-sync-login','',0),csrf,uid:user.id,device,app:c.app,expires}
+ const args=[device,c.app,await hash(sid),await hash(csrf),expires]
+ if(user)await stmt(DB,'INSERT INTO start_session VALUES(?,?,?,?,?,?)',uid,...args).run()
+ else await stmt(DB,'INSERT INTO enroll VALUES(?,?,?,?,?,?,?,?,?)',uid,claims.sub,claims.email,await hash(invite),...args).run()
+ return {cookie:cookie('__Host-sync',sid,3600),clearLogin:cookie('__Host-sync-login','',0),csrf,uid,device,app:c.app,expires}
 }
 // Authenticated helpers; every call derives uid and device from the session, never a request body.
 export async function authContext(DB,{sid,csrf,app}){
