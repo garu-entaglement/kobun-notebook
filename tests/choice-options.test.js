@@ -102,3 +102,16 @@ const fallback=shortCtx.makeQuestion(aliasTarget,0);
 assert.equal(fallback.m,1);
 assert.equal(fallback.options,undefined);
 console.log('Kobun choice generation preserves saved aliases, resumes, and fallback.');
+for(const group of [['返事をする','回答する','返答する','応答する'],['幼い子','子供','幼い子供','子ども'],['準備する','用意する','支度する'],['天皇','帝'],['気の毒だ','かわいそうだ']]){
+ for(const answer of group){
+ const target={id:'a',t:0,g:1,v:[answer]},others=group.filter(x=>x!==answer);
+ const cards=[target,...[...others,'見る','見える','見せる'].map((v,i)=>({id:'d'+i,t:0,g:1,v:[v]}))];
+ const ctx={cards,db:{round:{}},rec:()=>({}),shuffle:a=>a};
+ vm.runInNewContext(html.slice(start,end)+'\nthis.check=checkSavedChoice;this.ask=make',ctx);
+ const q=ctx.ask(target,0);
+ assert.deepEqual(Array.from(q.options),[answer,'見る','見える','見せる']);
+ const old={...q,options:[answer,others[0],'見る','見える'],elapsed:345};
+ ctx.check(target,old,{});assert.deepEqual(old.options,q.options);assert.equal(old.elapsed,345);
+ old.open=true;old.options[1]=others[0];ctx.check(target,old,{});assert.equal(old.options[1],others[0]);
+ }
+}
