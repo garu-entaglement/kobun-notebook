@@ -317,8 +317,9 @@ function createWriterLease(name,manager){
 }
 function availableLockManager(){try{return navigator.locks}catch{return null}}
 const writerLease=createWriterLease("kobuncho:writer:v1",availableLockManager());
-function mayWrite(){return writerLease.canWrite()}
-function writerWarning(){return writerLease.state()==="busy"?"別のタブが保存権を持っています。このタブは読み取り専用です。他のタブを閉じて再読み込みしてください。":"ブラウザの排他ロックを取得できないため、記録を読み取り専用にしました。対応するブラウザで開いてください。"}
+let externalWrite=false;
+function mayWrite(){return !externalWrite&&writerLease.canWrite()}
+function writerWarning(){if(externalWrite)return "別のタブまたは旧版からの更新を検出しました。書き出し後に旧版を閉じて再読み込みしてください。";return writerLease.state()==="busy"?"別のタブが保存権を持っています。このタブは読み取り専用です。他のタブを閉じて再読み込みしてください。":"ブラウザの排他ロックを取得できないため、記録を読み取り専用にしました。対応するブラウザで開いてください。"}
 let locked=false,unsavedAfterLock=false,savedRevisionRaw=null;
 function valid(v){return recordObject(v)&&recordObject(v.cards)&&recordObject(v.days)&&Array.isArray(v.stats)&&[0,1].includes(v.tab)&&[0,1,2].includes(v.mode)}
 function recordObject(v){return v!==null&&typeof v==="object"&&!Array.isArray(v)}
@@ -369,7 +370,7 @@ if(v.release!==revision&&!["2.4","2.5","2.5.0","2.5.1","2.6.0","2.7.0","2.8.0","
  v.schema=2;v.release=revision;return v
 }
 function save(){
- if(!mayWrite()){locked=true;unsavedAfterLock=true;try{sessionStorage.setItem(key+".unsaved-recovery",JSON.stringify(db));$("warn").textContent="保存権がないため変更をタブ内に一時退避しました。閉じる前に書き出してください。"}catch{$("warn").textContent="保存権がなく、一時退避にも失敗しました。閉じる前に書き出してください。"}return false}
+ if(!mayWrite()){if(locked&&!unsavedAfterLock&&savedRevisionRaw!==null&&!validBackup(db))return false;locked=true;unsavedAfterLock=true;try{sessionStorage.setItem(key+".unsaved-recovery",JSON.stringify(db));$("warn").textContent="保存権がないため変更をタブ内に一時退避しました。閉じる前に書き出してください。"}catch{$("warn").textContent="保存権がなく、一時退避にも失敗しました。閉じる前に書き出してください。"}return false}
  if(locked){if(unsavedAfterLock)try{sessionStorage.setItem(key+'.unsaved-recovery',JSON.stringify(db))}catch{}return false}
  try{const current=localStorage.getItem(key);if(current!==savedRevisionRaw){locked=true;unsavedAfterLock=true;try{sessionStorage.setItem(key+'.unsaved-recovery',JSON.stringify(db))}catch{}$('warn').textContent='別のタブで学習記録が更新されました。このタブの変更を一時退避し、保存を停止しました。記録を書き出して確認してください。';return false}const raw=JSON.stringify(db);localStorage.setItem(key,raw);savedRevisionRaw=raw;try{sessionStorage.removeItem(key+'.unsaved-recovery')}catch{}return true}
  catch{
@@ -419,7 +420,16 @@ const cards=data.flatMap((a,t)=>a.map(([w,v,g,id,n,sids,detail])=>({id,n,sids,de
 function recoverUnsavedSession(){
  try{const raw=sessionStorage.getItem(key+'.unsaved-recovery');if(!raw)return false;const v=JSON.parse(raw);if(!validBackup(v)||!supportedVersion(v))return false;try{savedRevisionRaw=localStorage.getItem(key)}catch{}db=v;locked=true;unsavedAfterLock=true;$('warn').textContent='未保存の変更を一時退避から回復しました。記録を書き出すか、設定から復元してください。';return true}catch{return false}
 }
-window.addEventListener('storage',event=>{if(event.key===key||event.key===null){if(!mayWrite())return;let current;try{current=localStorage.getItem(key)}catch{current=Symbol('unavailable')}if(current!==savedRevisionRaw){if(!locked||unsavedAfterLock){unsavedAfterLock=true;try{sessionStorage.setItem(key+'.unsaved-recovery',JSON.stringify(db))}catch{}}locked=true;$('warn').textContent='別のタブで学習記録が更新されました。このタブは読み取り専用です。変更があれば一時退避しました。記録を書き出して確認してください。'}}});
+window.addEventListener('storage',event=>{
+ if(!mayWrite()||event.storageArea&&event.storageArea!==localStorage||event.key!==null&&event.key!==key)return;
+ externalWrite=true;
+ if(!locked||unsavedAfterLock){
+  unsavedAfterLock=true;
+  try{sessionStorage.setItem(key+'.unsaved-recovery',JSON.stringify(db))}
+  catch{locked=true;$('warn').textContent=writerWarning()+'一時退避に失敗しました。閉じる前に書き出してください。';return}
+ }
+ locked=true;$('warn').textContent=writerWarning();
+});
 const nnDates=()=>[];
 function nnWeight(c,i){const r=db.cards[c.id]||{};return Math.min(1,(c.t ? .8 : c.g<40 ? .9 : .6)+(i===0 ? .05 : 0)+(r.star ? .05 : 0))}
 const nnMode=m=>["choice","recall","written"][m]||"recall";
