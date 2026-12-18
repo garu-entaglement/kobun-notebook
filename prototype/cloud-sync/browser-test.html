@@ -1,0 +1,87 @@
+<!doctype html><meta charset="utf-8"><title>同期試作テスト</title><pre id="result">RUNNING</pre>
+<script type="module">
+import {openQueue,commitWithIntent} from './queue.mjs'
+import {hash} from './common.mjs'
+import {englishTransition,kobunTransition,replayReview} from './bridge.mjs'
+const assert=(x,m)=>{if(!x)throw Error(m)}
+let count=0
+const check=async(name,fn)=>{await fn();count++;document.querySelector('pre').textContent+='\nPASS '+name}
+const reject=async f=>{let failed=false;try{await f()}catch{failed=true}assert(failed,'expected failure')}
+const scope={uid:'a',app:'english',epoch:1,device:'pc'},db='test-'+crypto.randomUUID()
+const event={kind:'grade',entity:'round1:q1',rev:1,payload:{ok:true}}
+try{
+ let q=await openQueue(scope,db),raw='before',id
+ await check('intent persists across reopen',async()=>{
+  id=await q.stage(event,raw,'after');q.close();q=await openQueue(scope,db);assert((await q.inspect()).items[0].status==='intent','intent')
+  assert(await q.packet()===null,'blocked');raw='after';assert(await q.recover(id,raw)==='ready','ready')
+ })
+ await check('lost response retry and ack',async()=>{
+  const p=await q.packet();q.close();q=await openQueue(scope,db)
+  assert(JSON.stringify(p)===JSON.stringify(await q.packet()),'stable packet')
+  await reject(()=>q.acknowledge(p,{seq:2,digest:'bad'}))
+  await q.acknowledge(p,{seq:1,digest:await hash(JSON.stringify(p.events[0]))})
+  assert(await q.packet()===null,'sent');assert((await q.inspect()).cursor===1,'cursor')
+ })
+ await check('scope isolation',async()=>{
+  for(const s of [{uid:'b'},{app:'kobun'},{epoch:2},{device:'phone'}]){
+   const other=await openQueue({...scope,...s},db);assert((await other.inspect()).items.length===0,'isolation');other.close()
+  }
+ })
+ await check('failed local write cancels',async()=>{
+  const t=await commitWithIntent(q,{event,before:raw,after:'next',read:()=>raw,write:()=>{throw Error('quota')}})
+  assert(t.status==='cancelled','cancelled')
+ })
+ await check('gap abort is atomic',async()=>{
+  await reject(()=>q.receive({...scope,events:[{seq:2},{seq:4}]}))
+  assert((await q.inspect()).cursor===1&&(await q.inspect()).inbox.length===0,'rollback')
+  await q.receive({...scope,events:[{seq:2}]});assert((await q.inspect()).cursor===2,'pull')
+  await reject(()=>q.stage(event,'x','y'))
+ })
+ await check('ambiguous partial write is preserved',async()=>{
+  const other=await openQueue({...scope,epoch:2},db);let local='x'
+  const t=await commitWithIntent(other,{event,before:'x',after:'y',read:()=>local,write:()=>{local='partial';throw Error()}})
+  assert(t.status==='ambiguous','ambiguous');assert(await other.packet()===null,'blocked')
+  assert((await other.inspect()).items[0].after==='y','candidate preserved');other.close()
+ })
+ await check('simultaneous intent abort',async()=>{
+  const a=await openQueue({...scope,epoch:3},db),b=await openQueue({...scope,epoch:3},db)
+  const r=await Promise.allSettled([a.stage(event,'x','y'),b.stage(event,'x','z')])
+  assert(r.filter(x=>x.status==='fulfilled').length===1,'one intent');a.close();b.close()
+ })
+ // Read the actual source from the repository (local harness can override paths).
+ const params=new URLSearchParams(location.search),app=params.get('app')||'english'
+ const source=await (await fetch(params.get('source')||'../../index.html')).text()
+ function extract(name){
+  const start=source.indexOf('function '+name+'('),open=source.indexOf('{',start);let depth=0,quote='',esc=false
+  assert(start>=0,'function exists')
+  for(let i=open;i<source.length;i++){const c=source[i];if(quote){if(esc)esc=false;else if(c==='\\')esc=true;else if(c===quote)quote='';continue}
+   if(['"',"'","`"].includes(c)){quote=c;continue}if(c==='{')depth++;else if(c==='}'&&!--depth)return source.slice(start,i+1)}
+  throw Error('extract')
+ }
+ const scope2={...scope,app,epoch:4}
+ await check('existing '+app+' save function bridge',async()=>{
+  const other=await openQueue(scope2,db),m=new Map([['study','old'],['marks','old'],['history','old']])
+  let fail=false,n=0
+  const storage={getItem:k=>m.get(k)??null,setItem(k,v){if(fail&&++n===2)throw Error('quota');m.set(k,v)},removeItem:k=>m.delete(k)}
+  if(app==='english'){
+   const commit=new Function('localStorage','mayWrite','prefix','checkReviewJournal','let nnLocked=false,progressWriteLocked=false;'+extract('commitProtectedBatch')+';return commitProtectedBatch')(storage,()=>true,'app:',()=>{})
+   const before=new Map(m),entries=new Map([...m].map(([k])=>[k,'new']))
+   const args={event,storage,entries,before,journalKey:'app:review-journal',commitProtectedBatch:commit}
+   fail=true;assert((await englishTransition(other,args)).status==='cancelled','english rollback');fail=false
+   assert((await englishTransition(other,args)).status==='ready','english committed')
+  }else{
+   const save=new Function('localStorage','mayWrite','sessionStorage','$','let key="study",savedRevisionRaw="old",locked=false,unsavedAfterLock=false,db={n:1};'+extract('save')+';return save')(storage,()=>!fail,{setItem(){},removeItem(){}},()=>({}))
+   assert((await kobunTransition(other,{event,storage,key:'study',before:'old',after:'{"n":1}',save})).status==='ready','kobun committed')
+  }
+  other.close()
+ })
+ await check('existing NN review deterministic replay',async()=>{
+  const script=await (await fetch(params.get('engine')||'../../adaptive-engine.js')).text()
+  const NN=new Function(script+';return NN')()
+  const p={algorithm:'NN-v2',ok:true,day:20800,ratio:1,dates:[],weight:.5}
+  const initial=NN.review(null,true,20799,1,[],.5)
+  assert(JSON.stringify(replayReview(NN,initial,[{seq:1,payload:p}]))===JSON.stringify(NN.review(initial,true,p.day,p.ratio,p.dates,p.weight)),'identical')
+ })
+ q.close();document.querySelector('pre').textContent+='\nPASSED '+count
+}catch(e){document.querySelector('pre').textContent+='\nFAILED '+e.stack}
+</script>

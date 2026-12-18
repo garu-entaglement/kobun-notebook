@@ -1,0 +1,26 @@
+<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>単語帳 同期設定・開発用</title>
+<style>
+:root{color-scheme:dark;font:16px system-ui;background:#101b24;color:#eef5f5}main{max-width:560px;margin:auto;padding:24px}h1{font-size:1.5rem}h2{font-size:1rem;margin:0 0 12px}section{background:#172e36;border:1px solid #37545d;border-radius:16px;padding:20px;margin:16px 0}small,p{color:#b6cbd0}button,select{font:inherit;color:inherit;background:#224852;border:1px solid #72a8a6;border-radius:9px;padding:12px;margin:4px 2px;cursor:pointer}button:disabled{opacity:.5;cursor:default}strong{color:#e8cc80}output{display:block;white-space:pre-wrap;overflow-wrap:anywhere}
+</style>
+<main><h1>アカウントと同期</h1><small>開発用デモ（架空の記録のみ・外部通信なし）</small>
+<section><h2>アカウント</h2><p>Googleログインは実接続前です。</p><label>模擬アカウント <select id="account"><option value="demo-a">利用者A</option><option value="demo-b">利用者B</option></select></label><label>教材 <select id="app"><option value="english">英語学習ノート</option><option value="kobun">綾 古文帖</option></select></label></section>
+<section><h2>同期状況</h2><output id="state" aria-live="polite">読み込み中</output><button id="add">架空の学習記録を保存</button><button id="sync">模擬同期</button><button id="offline">通信失敗を試す</button><button id="conflict">競合を試す</button></section>
+<section><h2>移行と復元</h2><p>既存の学習記録はそのまま保持します。実際のデータ移行は未接続です。</p></section></main>
+<script type="module">
+import {openQueue} from './queue.mjs'
+import {sendOne} from './transport.mjs'
+import {hash} from './common.mjs'
+const el=id=>document.getElementById(id);let q,busy=false
+const controls=['account','app','add','sync','offline','conflict']
+async function run(fn){if(busy)return;busy=true;controls.forEach(id=>el(id).disabled=true)
+ try{await fn();const s=await q.inspect();el('state').textContent='送信待ち '+s.items.filter(x=>x.status==='ready').length+' 件\n同期済み '+s.items.filter(x=>x.status==='sent').length+' 件\n保留 '+s.items.filter(x=>['intent','ambiguous','conflict'].includes(x.status)).length+' 件'}
+ catch(e){el('state').textContent='操作を保留しました。 '+e.message}
+ finally{busy=false;controls.forEach(id=>el(id).disabled=false)}}
+const select=()=>run(async()=>{q?.close();q=await openQueue({uid:el('account').value,app:el('app').value,epoch:1,device:'demo'},'notebook-sync-ui-demo')})
+el('account').onchange=el('app').onchange=select
+el('add').onclick=()=>run(async()=>{const id=await q.stage({kind:'grade',entity:crypto.randomUUID(),rev:1,payload:{sample:true}},'demo-before','demo-after');await q.recover(id,'demo-after')})
+el('sync').onclick=()=>run(()=>sendOne(q,async(_,o)=>{const p=JSON.parse(o.body);return Response.json({seq:p.baseCursor+1,digest:await hash(JSON.stringify(p.events[0]))})}))
+el('offline').onclick=()=>run(()=>sendOne(q,async()=>{throw Error('offline')}))
+el('conflict').onclick=()=>run(()=>sendOne(q,async()=>new Response(null,{status:409})))
+select()
+</script></html>
