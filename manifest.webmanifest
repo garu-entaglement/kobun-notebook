@@ -3,7 +3,7 @@
   "name": "古文帖 綾｜単語と常識",
   "short_name": "古文帖",
   "lang": "ja",
-  "start_url": "./index.html",
+  "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "theme_color": "#123f3c",
