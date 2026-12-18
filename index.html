@@ -820,7 +820,44 @@ const norm=x=>String(x).normalize('NFKC').toLowerCase().replace(/[\s。〜~「�
 function forms(v){return v.split('/').flatMap(w=>{const plain=w.replace(/^（打消を伴って）/,'');return [norm(w),norm(plain),norm(plain).replace(/(だ|する)$/,'')]}).filter(Boolean)}
 // 同一語義の別表記から、四択で混同しやすい候補を除く。一段階だけ参照し、別の意味へ連鎖させない。
 // 四択だけで使う重複除外。採点用の正解や語義別の記録は変更しない。
+// 語義IDに紐づけて許容訳を追加し、教材の履歴識別子は変えない。
+const acceptedGlosses={
+ "0-10":{s0:"返事する/返答する/答える/応答する/回答する",a0:"あいさつする/応対する"},
+ "0-10148":{u0:"答える/返事をする/返事する/応答する/回答する"},
+ "0-10326":{u0:"だから/それゆえ/それで/そういうわけで/従って/したがって"},
+ "0-314":{u0:"それで/そうであるから/したがって",a0:"それなら"},
+ "0-10324":{u0:"しかし/けれど/だが/そうではあるが"},
+ "0-10325":{u0:"けれども/けれど/だが/そうではあるが"},
+ "0-313":{u0:"だが/けれども/しかし"},
+ "0-10244":{u0:"明け方/あけがた/夜明け/夜明けごろ/夜明け頃"},
+ "0-10243":{u0:"東が明るむ頃/東の空が明るくなる頃/明け方"},
+ "0-10268":{u1:"名声/名誉"},
+ "0-10150":{u0:"伝える/報せる"},
+ "0-10211":{u0:"幼児/幼子/幼い子供/幼い子ども"},
+ "0-10212":{u0:"子ども/こども"},
+ "0-10262":{u0:"気持ち/想い"},
+ "0-10273":{u0:"方法",u2:"頼り"},
+ "0-261":{s1:"手段"},
+ "0-10247":{u0:"夕暮れ/夕暮れ時",u1:"ゆうべ/昨日の夜"},
+ "0-10248":{u0:"夕方/夕暮れ時"},
+ "0-245":{s0:"朝早く",s1:"次の朝/翌日の朝"},
+ "0-10245":{u1:"次の朝/翌日の朝"}
+};
+function gloss(c,i){return acceptedGlosses[c.id]?.[c.sids?.[i]]||""}
+function cardAnswers(c,r){return [...c.v,...c.v.map((_,i)=>gloss(c,i)),...(r.alias||[]).map(a=>a[0])].filter(x=>typeof x==="string"&&x)}
+function optionLabel(v){return v.replace(/^（打消を伴って）/,"")}
 const choiceEquivalents=[
+ "そういうわけで/そうであるから/だから/それゆえ/それで/したがって",
+ "けれども/しかし/だが/そうではあるが/そうはいっても/けれど/そうであっても",
+ "東の空が明るむ頃/夜がほのかに明ける頃/明け方/夜明け",
+ "伝える/告げる/知らせる","気持ち/思い/感情","方法/手段",
+ "気に入らない/不快だ/不愉快だ","養う/世話をする/育てる",
+ "そっけない/無情だ/冷たい/つれない","悪い/よくない",
+ "早朝/夜がほのかに明ける頃/東の空が明るむ頃/明け方","言う/告げる/伝える","必ずしも〜ない/いつも〜とは限らない",
+ "大変だ/たいへんだ","もうすぐ/まもなく/間もなく","おどろく/驚く",
+ "顔つき/顔色/表情","あれこれと/いろいろと","好ましい/望ましい",
+ "いつも/常に","すぐに/直ちに/ただちに","たいそう/とても/実に",
+ "嫌だ/いやだ/不快だ","取り決める/決める","似合う/似つかわしい",
  "返事をする/返事する/返答する/回答する/答える/応答する/返事/返答/回答/応答",
  "子供/子ども/こども/幼い子/幼い子供/幼い子ども/幼児/幼子",
  "気の毒だ/かわいそうだ/可哀想だ","薄情だ/無情だ/情けがない","仕方がない/どうしようもない/やむを得ない",
@@ -833,13 +870,21 @@ const choiceEquivalents=[
  "違う/異なる/異なっている","無理やりだ/強引に/無理に/しいて","たびたび/しばしば","我慢する/耐える/こらえる"
 ];
 const choiceRelated=(()=>{const out=new Map();for(const meaning of choiceEquivalents.concat(cards.filter(c=>c.t===0).flatMap(c=>c.v))){const words=[...new Set(forms(meaning))];for(const a of words){if(!out.has(a))out.set(a,new Set());for(const b of words)out.get(a).add(b)}}return out})();
-function choiceForms(values,t){const out=new Set(values.flatMap(forms));if(t===0)for(const v of [...out])for(const related of choiceRelated.get(v)||[])out.add(related);return out}
+function choiceForms(values,t){const out=new Set(values.flatMap(forms));if(t===1){
+ // 「尼になる」には広義の出家も当てはまるため、両者を同時に出さない。
+ for(const pair of [["出家","落飾"],["俗世を離れて仏門に入ること","髪を切って仏門に入ること、特に女性の場合"]]){
+  if(pair.some(x=>out.has(norm(x))))pair.forEach(x=>out.add(norm(x)))
+ }
+}
+if(t===0)for(const v of [...out])for(const related of choiceRelated.get(v)||[])out.add(related);return out}
 function choiceContains(a,b){const clean=x=>norm(x).replace(/[・、,，。（）()]/g,'');a=clean(a);b=clean(b);return a.length>=2&&b.length>=2&&(a.includes(b)||b.includes(a))}
 function match(c,text,focus=null){
  const r=rec(c),hits=c.v.map(()=>false),unknown=[];
- for(const word of new Set(split(text))){
+ // 古文常識には説明文の途中に読点がある。全文一致を先に処理。
+ const tokens=c.t&&c.v.some(v=>norm(v)===norm(text))?[text]:split(text);
+ for(const word of new Set(tokens)){
  const a=norm(word),alias=(r.alias||[]).find(x=>norm(x[0])===a);
- let idx=c.v.map((v,i)=>forms(v).includes(a)?i:-1).filter(i=>i>=0);
+ let idx=c.v.map((v,i)=>(forms(v).includes(a)||forms(gloss(c,i)).includes(a))?i:-1).filter(i=>i>=0);
  if(alias)idx=[alias[1]];
  if(idx.length>1&&Number.isInteger(focus)&&idx.includes(focus))idx=[focus];
  if(idx.length===1)hits[idx[0]]=true;else unknown.push(word)
@@ -860,11 +905,16 @@ function conflictsWithAnswer(candidate,avoid){
  return [...candidate].some(x=>avoid.has(x)||[...avoid].some(y=>choiceContains(x,y)));
 }
 function checkSavedChoice(c,o,r){
- if(c.t||o?.m!==0||o.open||o.pick!=null)return;
- const avoid=choiceForms([...c.v,...(r.alias||[]).map(a=>a[0]).filter(x=>typeof x==="string")],0);
- if(o.options.some(v=>v!==o.ans&&conflictsWithAnswer(choiceForms([v],0),avoid))){
+ if(o?.m!==0||o.open||o.graded||o.pick!=null)return;
+ const avoid=choiceForms(cardAnswers(c,r),c.t),used=choiceForms([o.ans],c.t);
+ if(o.options.some(v=>{
+  if(v===o.ans)return false;
+  const f=choiceForms([v],c.t);
+  if([...f].some(x=>used.has(x)||avoid.has(x))||(!c.t&&conflictsWithAnswer(f,avoid)))return true;
+  f.forEach(x=>used.add(x));return false;
+ })){
   const fresh=make(c,0,o.focus);
-  if(fresh.m===0)o.options=fresh.options;
+  if(fresh.m===0)o.options=fresh.options;else{o.m=1;delete o.ans;delete o.options}
  }
 }
 function make(c,m,savedFocus){
@@ -872,10 +922,12 @@ function make(c,m,savedFocus){
  const mode=c.t&&m===2?1:m,focus=savedFocus??(Number.isInteger(retry?.focus)?retry.focus:Number.isInteger(retry)?retry:shuffle(c.v.map((_,i)=>i)).sort((a,b)=>priority(c,a,mode)-priority(c,b,mode))[0]);
  const o={m:mode,elapsed:0,focus};
  if(o.m===0){
- const aliases=(r.alias||[]).flatMap(a=>typeof a[0]==='string'?[a[0]]:[]),avoid=choiceForms([...c.v,...aliases],c.t),ans=c.v[focus].split('/')[0],opts=[ans],used=choiceForms([ans],c.t);
+ const avoid=choiceForms(cardAnswers(c,r),c.t),ans=c.v[focus].split('/')[0],opts=[ans],used=choiceForms([ans],c.t);
  for(const d of shuffle(cards.filter(d=>d.t===c.t&&d.id!==c.id)).sort((a,b)=>Number(b.g===c.g)-Number(a.g===c.g))){
  if(d.v.some(v=>forms(v).some(x=>avoid.has(x))))continue;
- const v=d.v[0].split('/')[0],candidateForms=choiceForms([v],c.t);if([...candidateForms].some(x=>used.has(x)))continue;
+ const v=shuffle(d.v.filter(x=>!x.startsWith('（打消を伴って）')))[0]?.split('/')[0];
+ if(!v)continue;
+ const candidateForms=choiceForms([v],c.t);if([...candidateForms].some(x=>used.has(x)||avoid.has(x)))continue;
  if(!c.t&&conflictsWithAnswer(candidateForms,avoid))continue;
  opts.push(v);candidateForms.forEach(x=>used.add(x));
  if(opts.length===4)break
@@ -910,9 +962,9 @@ function draw(){
  let s='<div class="study"><div class="line"><b>'+modes[q.m]+'　'+(a.i+1)+' / '+a.ids.length+'</b><button onclick="pause();home()">中断する</button></div><div class="meter"><i style="width:'+100*a.i/a.ids.length+'%"></i></div><article>';
  if(!q.open)s+=c.t?'<div class="line equal">'+[0,1].map(i=>'<button onclick="switchMode('+i+')">'+modes[i]+'</button>').join('')+'</div>':buttons(q.m,'switchMode');
  s+='<div class="line"><small>'+label(c)+'　'+titles[c.g]+'</small>'+starBtn(c)+'</div><h2 class="word'+(c.w.length>12?' long':'')+'">'+c.w+'</h2>';
- if(q.m===2)s+='<div class="usage context"><p class="quote">'+sentence(c,q.focus)+'</p></div>';
+ if(q.m===2||(!q.m&&c.id==="0-10078"))s+='<div class="usage context"><p class="quote">'+sentence(c,q.focus)+'</p></div>';
  if(!q.open){
- if(!q.m)s+='<p class="muted">'+(c.t?'最も適切なものを選ぼう。':'この語の意味として適切なものを選ぼう。')+'</p>'+q.options.map((v,i)=>'<button class="opt" onclick="revealAnswer('+i+')"><b>'+(i+1)+'</b>'+esc(v)+'</button>').join('');
+ if(!q.m)s+='<p class="muted">'+(c.t?'最も適切なものを選ぼう。':'この語の意味として適切なものを選ぼう。')+'</p>'+q.options.map((v,i)=>'<button class="opt" onclick="revealAnswer('+i+')"><b>'+(i+1)+'</b>'+esc(optionLabel(v))+'</button>').join('');
  else{
  s+=q.m===2?'<p>この文の下線部を現代語で一つ答えよう。</p>':'<p>見出しからすべての意味を答えよう。<small>収録 '+c.v.length+' 義</small></p>';
  if(q.m===2)s+='<textarea id="draft" rows="2" placeholder="この文での意味を一つ入力" oncompositionstart="stopWatch()" onpaste="q.nnUnreliable=true" oninput="typing(this)">'+esc(q.draft)+'</textarea>';
