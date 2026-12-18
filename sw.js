@@ -1,7 +1,7 @@
 // Keep a complete release together until the previous clients close.
 const ROOT = new URL('./', self.location.href);
 const PREFIX = 'kobun-notebook-pwa-' + ROOT.pathname + ':';
-const CACHE = PREFIX + 'rc-81ddcbd5d9fd543a';
+const CACHE = PREFIX + 'launch-2.14.5';
 const SHELL = ['index.html','manifest.webmanifest','icon-v2-192.png','icon-v2-512.png'];
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE).then(cache =>
@@ -21,9 +21,13 @@ self.addEventListener('fetch', event => {
   event.respondWith((async () => {
     try {
       const cached = await (await caches.open(CACHE)).match(key);
-      if (cached) return cached;
+      if (cached && cached.ok) return cached;
     } catch {}
-    try { return await fetch(req); }
+    try {
+      const response = await fetch(nav ? new Request(new URL('index.html', ROOT), {cache:'reload'}) : req);
+      if (response.ok || !nav) return response;
+      return await fetch(req);
+    }
     catch { return new Response('オフラインで開けません。接続後に再度お試しください。', {status:503, headers:{'Content-Type':'text/plain; charset=utf-8'}}); }
   })());
 });
