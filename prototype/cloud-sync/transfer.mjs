@@ -32,12 +32,36 @@ export function client(app,request=fetch){
    return saved
   }}
 }
+const checkpointKey=r=>'sync-base:'+JSON.stringify([r.app,r.uid])
+export function remember(storage,r){
+ if(!r.uid||!Number.isSafeInteger(r.epoch)||r.epoch<1||!Number.isSafeInteger(r.rev)||r.rev<1||!/^[a-f0-9]{64}$/.test(r.digest))throw Error('integrity')
+ const key=checkpointKey(r),value=JSON.stringify([r.epoch,r.rev,r.digest])
+ storage.setItem(key,value)
+ if(storage.getItem(key)!==value)throw Error('checkpoint')
+}
+export function direction(storage,r,raw){
+ if(r.rev===0)return storage.getItem(checkpointKey(r))===null?'first':'diverged'
+ if(raw===r.raw)return 'same'
+ return storage.getItem(checkpointKey(r))===JSON.stringify([r.epoch,r.rev,r.digest])?'send':'diverged'
+}
+export function describe(raw){
+ const b=JSON.parse(raw),d=b.study??b.db
+ const counts=b.study?Object.values(b.saved).flatMap(v=>Object.values(v.history.days)):Object.values(d.days)
+ if(!counts.every(n=>Number.isSafeInteger(n)&&n>=0))throw Error('history')
+ return Object.keys(d.cards).length+'枚・回答'+counts.reduce((a,b)=>a+b,0)+'回・メモ'+Object.values(d.cards).filter(x=>x.note).length+'件'
+}
 export async function applyBackup({app,remote,read,restore,storage=localStorage}){
  if(!remote.uid||!remote.rev||remote.app!==app||remote.digest!==await hash(remote.raw)||(await preview(remote.raw)).app!==app)throw Error('integrity')
  const before=read(),key='sync-safe:'+app+':'+remote.uid+':'+Date.now()+':'+crypto.randomUUID()
  storage.setItem(key,before)
  if(storage.getItem(key)!==before||read()!==before)throw Error('backup')
- return restore(remote.raw)
+ let committed=false,failed=false
+ await restore(remote.raw,()=>{
+  committed=true
+  try{remember(storage,remote)}catch{failed=true}
+ })
+ if(failed)throw Error('checkpoint')
+ return committed
 }
 export function openPanel(options){
  const {app,read}=options,api=client(app),dlg=document.createElement('dialog')
@@ -56,12 +80,16 @@ export function openPanel(options){
  async function run(fn){
   if(busy)return
   busy=true
-  try{await fn()}catch(e){status.textContent=({'401':'ログインしてください。','409':'別端末で更新されました。再取得して内容を確認してください。','413':'記録が大きすぎます。ファイルで書き出してください。'})[e.message]||'処理を確認できません。再取得してから記録を確認してください。'}
+  try{await fn()}catch(e){status.textContent=({'checkpoint':'記録の確定後に同期版を保存できませんでした。共有版を再確認してください。','401':'ログインしてください。','409':'別端末で更新されました。再取得して内容を確認してください。','413':'記録が大きすぎます。ファイルで書き出してください。'})[e.message]||'処理を確認できません。再取得してから記録を確認してください。'}
   finally{busy=false}
  }
  async function refresh(){
+  current=null
   current=await api.get()
-  status.textContent=current.rev?'共有版 '+current.rev+' ・ '+new Date(current.created*1000).toLocaleString('ja-JP')+' ・ '+(await preview(current.raw)).count+'枚':'共有記録はまだありません。'
+  const raw=read(),mode=direction(localStorage,current,raw)
+  status.style.whiteSpace='pre-line'
+  status.textContent='端末　'+describe(raw)+'\n'+(current.rev?'共有版 '+current.rev+'　'+describe(current.raw)+'\n'+new Date(current.created*1000).toLocaleString('ja-JP'):'共有記録はまだありません。')+
+    (mode==='diverged'?'\n共有版を取り込むまで送信は保留します。端末の記録は取り込み前に退避します。':mode==='same'?'\n記録は一致しています。':'')
  }
  function signIn(){
   const code=el('input','');code.type='password';code.placeholder='初回のみ招待コード';code.autocomplete='off'
@@ -82,14 +110,22 @@ export function openPanel(options){
   }
   el('p','手動同期です。学習記録、メモ、追加教材、中断記録をまとめて扱います。')
   action('共有版を再取得',refresh)
+  action('端末の記録を書き出す',()=>{
+   const a=document.createElement('a')
+   a.href=URL.createObjectURL(new Blob([read()],{type:'application/json'}));a.download=app+'-local.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000)
+  })
   action('この端末の記録を送る',async()=>{
    if(!current)throw Error('refresh')
    const raw=read()
-   if(current.rev&&current.raw===raw){status.textContent='共有版とこの端末の記録は一致しています。';return}
+   const mode=direction(localStorage,current,raw)
+   if(mode==='diverged'){status.textContent='送信を停止しました。端末の記録を書き出し、共有版と比較してください。';return}
+   if(mode==='same'){bind();remember(localStorage,current);status.textContent='共有版とこの端末の記録は一致しています。';return}
    if(!confirm('この端末の記録を新しい共有版として保存しますか？ 以前の版も残ります。'))return
    bind()
    if(raw!==read())throw Error('changed')
-   await api.push(current,raw);await refresh()
+   const saved=await api.push(current,raw)
+   try{remember(localStorage,saved)}catch{throw Error('checkpoint')}
+   await refresh()
   })
   action('共有版を取り込む',async()=>{
    if(!current?.rev)return
@@ -97,7 +133,8 @@ export function openPanel(options){
    if(next.epoch!==current.epoch||next.rev!==current.rev||next.digest!==current.digest)throw Error('409')
    if(!confirm('端末の記録を退避して共有版を読み込みますか？ 自動合算は行いません。'))return
    bind()
-   await applyBackup({...options,remote:next})
+   const ok=await applyBackup({...options,remote:next})
+   status.textContent=ok?'共有版 '+next.rev+' を取り込みました。':'取り込みは確定していません。'
   })
   action('以前の共有版を書き出す',async()=>{
    const n=prompt('保存する版番号',String(current?.rev||1));if(!n||!/^[1-9]\d*$/.test(n))return

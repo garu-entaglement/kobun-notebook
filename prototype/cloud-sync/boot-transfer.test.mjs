@@ -4,7 +4,7 @@ import vm from 'node:vm'
 import {readFileSync} from 'node:fs'
 import {build} from './build-dev.mjs'
 import {hash,preview} from './common.mjs'
-import {applyBackup} from './transfer.mjs'
+import {applyBackup,remember,direction,describe} from './transfer.mjs'
 const root=process.env.NOTEBOOK_TEST_ROOT||'../..'
 const html=readFileSync(root+'/index.html','utf8'),eng=html.includes('bootEnglish()'),app=eng?'english':'kobun'
 const fixture=readFileSync(root+'/tests/analysis-history.test.js','utf8')
@@ -28,11 +28,22 @@ test('generated app transfers actual initialized records into a second booted ap
  await new Promise(resolve=>setImmediate(resolve))
  const b=await start()
  const old=b.panel.read()
- await applyBackup({...b.panel,remote:{app,uid:"test-user",rev:1,raw,digest:await hash(raw)},storage:b.local})
+ const remote={app,uid:"test-user",epoch:1,rev:1,raw,digest:await hash(raw)}
+ assert.match(describe(raw),/メモ1件/)
+ assert.equal(direction(b.local,remote,old),'diverged')
+ assert.equal(await applyBackup({...b.panel,remote,storage:b.local}),true)
+ assert.equal(direction(b.local,remote,old),'send')
  const key=b.run(eng?'prefix+"study"':'key')
  assert.equal(JSON.parse(b.local.getItem(key)).cards[id].note,'端末Aの記録')
  assert.ok([...b.local.map.values()].includes(old))
  b.run('writerLease.close()')
+ await navigator.locks.request(eng?'EnglishNotebook:writer:v1':'kobuncho:writer:v1',()=>{})
+ await new Promise(resolve=>setImmediate(resolve))
+ const c=await start()
+ c.local.setItem('sync-owner:'+app,remote.uid);remember(c.local,remote)
+ await c.panel.restore(raw)
+ assert.equal(direction(c.local,remote,'changed'),'diverged')
+ c.run('writerLease.close()')
 })
 
 import {client} from './transfer.mjs'
@@ -52,4 +63,29 @@ test('uncertain upload: recover only the exact revision and owner',async()=>{
   const good=result;result={...result,...patch};await assert.rejects(api.push(base,raw));result=good
  }
  owner='other';await assert.rejects(api.init())
+})
+
+test('refresh never grants a stale device permission to publish',async()=>{
+ const s=storage(),r={app,uid:'alice',epoch:1,rev:2,digest:await hash('A'),raw:'A'}
+ assert.equal(direction(s,{...r,rev:0},'local'),'first')
+ remember(s,r)
+ assert.equal(direction(s,r,'edit'),'send')
+ assert.equal(direction(s,r,'A'),'same')
+ for(const change of [{uid:'bob'},{epoch:2},{rev:3},{rev:0},{digest:await hash('B')},{app:eng?'kobun':'english'}]){
+  const newer={...r,...change}
+  for(let i=0;i<3;i++)assert.equal(direction(s,newer,'edit'),'diverged')
+ }
+ assert.throws(()=>remember({...s,setItem(){throw Error('quota')}},{...r,rev:3}))
+ assert.equal(direction(s,{...r,rev:3},'edit'),'diverged')
+})
+test('cancelled restore and failed checkpoint do not unlock upload',async()=>{
+ const raw=JSON.stringify(eng?{format:'English-Notebook/2',study:{cards:{},daily:{},target:10,rate:.9},saved:{},extras:{}}:{app:'kobuncho.1',db:{cards:{},days:{},stats:[],tab:0,mode:1}})
+ const s=storage(),remote={app,uid:'alice',epoch:1,rev:1,raw,digest:await hash(raw)}
+ const opts={app,remote,storage:s,read:()=>raw+' ',restore:()=>{}}
+ assert.equal(await applyBackup(opts),false)
+ assert.equal(direction(s,remote,'edit'),'diverged')
+ const put=s.setItem
+ s.setItem=(k,v)=>{if(k.startsWith('sync-base:'))throw Error('quota');put(k,v)}
+ await assert.rejects(applyBackup({...opts,restore:(_,done)=>done()}),/checkpoint/)
+ assert.equal(direction(s,remote,'edit'),'diverged')
 })

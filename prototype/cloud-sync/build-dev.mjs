@@ -13,6 +13,11 @@ export function build(html){
  const marker='function pgCapture('
  if(html.split(marker).length!==2||html.includes('connectDevelopmentReport'))throw Error('unexpected app')
  const en=html.includes('bootEnglish()')
+ const signature=en?'async function restoreStudy(e){':'async function restore(b){'
+ const committed=en?'try{history.replaceState(null,"");location.reload()}':'savedRevisionRaw=restoredRaw;db=nextDb;q=null;clock=0;locked=false;unsavedAfterLock=false;'
+ if(html.split(signature).length!==2||html.split(committed).length!==2)throw Error('restore boundary')
+ const afterCommit=`if(typeof onSyncCommit==='function')onSyncCommit();else{try{const app='${en?'english':'kobun'}',uid=localStorage.getItem('sync-owner:'+app);if(uid)localStorage.removeItem('sync-base:'+JSON.stringify([app,uid]))}catch{alert('同期版を初期化できませんでした。送信前に共有版を確認してください。')}}`
+ html=html.replace(signature,signature.replace('){',',onSyncCommit){')).replace(committed,en?afterCommit+committed:committed+afterCommit)
  const button='<button class="wide" type="button" onclick="openNotebookSync()">端末間の同期</button>'
  const at=en?'<button id="backup"':'<h3>学習記録</h3>'
  if(!html.includes(at))throw Error('settings')
@@ -33,9 +38,9 @@ function panel(english){
  return JSON.stringify({app:key,db})`
  return `window.openNotebookSync=async()=>{
  const {openPanel}=await import('./prototype/cloud-sync/transfer.mjs')
- openPanel({app:'${english?'english':'kobun'}',read:()=>{${read}},restore:raw=>{
+ openPanel({app:'${english?'english':'kobun'}',read:()=>{${read}},restore:(raw,onCommit)=>{
  const input={files:[new File([raw],'records.json')],value:''}
- return ${english?'restoreStudy({target:input})':'restore(input)'}
+ return ${english?'restoreStudy({target:input},onCommit)':'restore(input,onCommit)'}
  }})
  };\n`
 }
