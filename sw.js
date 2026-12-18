@@ -1,30 +1,29 @@
-const CACHE_PREFIX='kobun-notebook-pwa-';
-const CACHE=CACHE_PREFIX+'v15';
-const ROOT=new URL('./',self.location.href);
-const INDEX=new URL('./',ROOT).href;
-const ASSETS=['./','manifest.webmanifest','icon-v2-192.png','icon-v2-512.png'];
-self.addEventListener('install',event=>event.waitUntil((async()=>{
-  const cache=await caches.open(CACHE);
-  await cache.addAll(ASSETS.map(p=>new Request(new URL(p,ROOT),{cache:'reload'})));
-  await self.skipWaiting();
-})()));
-self.addEventListener('activate',event=>event.waitUntil((async()=>{
-  await Promise.all((await caches.keys()).filter(k=>k.startsWith(CACHE_PREFIX)&&k!==CACHE).map(k=>caches.delete(k)));
-  await self.clients.claim();
-})()));
-self.addEventListener('fetch',event=>{
-  const req=event.request,url=new URL(req.url);
-  if(req.method!=='GET'||url.origin!==ROOT.origin||!url.pathname.startsWith(ROOT.pathname))return;
-  const p=url.pathname.slice(ROOT.pathname.length);
-  const nav=req.mode==='navigate'&&(p===''||p==='index.html');
-  if(!nav&&!['manifest.webmanifest','icon-v2-192.png','icon-v2-512.png'].includes(p))return;
-  const key=nav?INDEX:req;
-  event.respondWith((async()=>{
-    const cache=await caches.open(CACHE);
-    try{
-      const res=await fetch(req);
-      if(res.ok){try{await cache.put(key,res.clone())}catch{}return res}
-      return (await cache.match(key))||res;
-    }catch{return (await cache.match(key))||new Response('Offline',{status:503})}
+// Keep a complete release together until the previous clients close.
+const ROOT = new URL('./', self.location.href);
+const PREFIX = 'kobun-notebook-pwa-' + ROOT.pathname + ':';
+const CACHE = PREFIX + 'rc-427ec52602cc42a3';
+const SHELL = ['index.html','manifest.webmanifest','icon-v2-192.png','icon-v2-512.png'];
+self.addEventListener('install', event => {
+  event.waitUntil(caches.open(CACHE).then(cache =>
+    cache.addAll(SHELL.map(p => new Request(new URL(p, ROOT), {cache:'reload'})))));
+});
+self.addEventListener('activate', event => {
+  event.waitUntil(caches.keys().then(keys => Promise.all(keys
+    .filter(k => k.startsWith(PREFIX) && k !== CACHE).map(k => caches.delete(k)))));
+});
+self.addEventListener('fetch', event => {
+  const req = event.request, url = new URL(req.url);
+  if (req.method !== 'GET' || url.origin !== ROOT.origin || !url.pathname.startsWith(ROOT.pathname)) return;
+  const path = url.pathname.slice(ROOT.pathname.length);
+  const nav = req.mode === 'navigate' && (path === '' || path === 'index.html');
+  if (!nav && (path === 'index.html' || !SHELL.includes(path))) return;
+  const key = new URL(nav ? 'index.html' : path, ROOT).href;
+  event.respondWith((async () => {
+    try {
+      const cached = await (await caches.open(CACHE)).match(key);
+      if (cached) return cached;
+    } catch {}
+    try { return await fetch(req); }
+    catch { return new Response('オフラインで開けません。接続後に再度お試しください。', {status:503, headers:{'Content-Type':'text/plain; charset=utf-8'}}); }
   })());
 });
