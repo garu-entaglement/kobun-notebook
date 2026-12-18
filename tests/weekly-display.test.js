@@ -1,0 +1,18 @@
+const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
+const html=fs.readFileSync(__dirname+'/../index.html','utf8');
+const source=html.slice(html.indexOf('const PG=(function growthEngine(){'),html.indexOf('function setGrowthPeriod('));
+const PG=vm.runInNewContext(source+';PG',{window:{}});
+const date='2026-12-19',p=PG.blank();
+for(let n=0;n<6;n++)p.levels[n]=n+1;
+p.total=21;
+const trend={segments:[{comparable:true,rows:['11-15','12-12','12-13','12-14','12-18','12-20'].map((d,i)=>['2026-'+d,[i,0,0]])}]};
+const before=JSON.stringify([trend,p]);
+const chart=PG.chart(trend,date,'week');
+assert.match(chart,/週別/);
+for(const day of ['12-13','12-18'])assert.ok(chart.includes('<title>2026-'+day));
+for(const day of ['11-15','12-12','12-14','12-20'])assert.ok(!chart.includes('<title>2026-'+day));
+const panel=PG.panel(p);
+assert.match(panel,/conic-gradient/);
+assert.match(panel,/全 21 項目/);
+assert.doesNotMatch(PG.panel(PG.blank()),/NaN|Infinity/);
+assert.equal(JSON.stringify([trend,p]),before);
