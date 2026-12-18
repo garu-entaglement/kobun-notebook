@@ -1,0 +1,66 @@
+import {beginLogin,finishLogin,authContext,logout} from './session.mjs'
+import {hash} from './common.mjs'
+import {reportAPI} from './reports.mjs'
+import {preview} from './common.mjs'
+const random=()=>crypto.randomUUID().replaceAll('-','')+crypto.randomUUID().replaceAll('-','')
+const json=(status,v={})=>Response.json(v,{status,headers:{'cache-control':'no-store'}})
+const cookie=(k,v,age)=>'__Host-'+k+'='+v+'; Path=/; Secure; SameSite=Lax; HttpOnly; Max-Age='+age
+function cookies(r,...values){for(const v of values)r.headers.append('set-cookie',v);return r}
+async function read(req,max){
+ const reader=req.body?.getReader(),parts=[]
+ if(!reader)throw Error('body')
+ let n=0
+ for(;;){const {done,value}=await reader.read();if(done)break
+ if((n+=value.length)>max){await reader.cancel();throw Error('size')}parts.push(value)}
+ return JSON.parse(await new Blob(parts).text())
+}
+export async function route(req,env,provider){
+ const {DB,ORIGIN:origin,APP:app}=env,u=new URL(req.url),path=u.pathname
+ if(!['english','kobun'].includes(app)||u.origin!==origin||u.protocol!=='https:')return json(403)
+ const get=k=>req.headers.get('cookie')?.split(/; */).find(s=>s.startsWith('__Host-'+k+'='))?.split('=')[1]
+ const c={client:env.CLIENT_ID,secret:env.CLIENT_SECRET,app,redirect:origin+'/v1/callback'}
+ if(path!=='/v1/callback'&&((req.method!=='GET'||req.headers.has('origin'))&&req.headers.get('origin')!==origin||req.headers.get('x-notebook')!=='1'))return json(403)
+ try{
+ if(path==='/v1/login'&&req.method==='POST'){
+  const {invite}=await read(req,1024)
+  if(invite&&!/^[A-Za-z0-9_-]{32,128}$/.test(invite))return json(400)
+  const b=await beginLogin(DB,c)
+  return cookies(json(200,{url:b.url}),b.cookie,cookie('invite',invite||'',300))
+ }
+ if(path==='/v1/callback'&&req.method==='GET'){
+  const device=get('device')||random()
+  const keys=provider??{jwks:await (await fetch('https://www.googleapis.com/oauth2/v3/certs',{redirect:'error'})).json()}
+  const s=await finishLogin(DB,{...c,...keys},{browser:get('sync-login'),state:u.searchParams.get('state'),code:u.searchParams.get('code'),invite:get('invite'),device})
+  return cookies(new Response(null,{status:303,headers:{location:'/sync-development.html','cache-control':'no-store','referrer-policy':'no-referrer'}}),s.cookie,s.clearLogin,cookie('invite','',0),cookie('device',device,31536000),cookie('proof',s.csrf,3600))
+ }
+ const cred={sid:get('sync'),csrf:get('proof'),app}
+ let user
+ try{user=await authContext(DB,cred)}catch{return json(401)}
+ if(path==='/v1/session'&&req.method==='GET')return json(200,{uid:user.uid,app,csrf:cred.csrf})
+ if(req.headers.get('x-csrf')!==cred.csrf)return json(403)
+ if(path==='/v1/logout'&&req.method==='POST')return cookies(json(200),await logout(DB,cred),cookie('proof','',0))
+ if(path==='/v1/report')return await reportAPI(req,{DB,origin,app})
+ if(path!=='/v1/records')return json(404)
+ const query=(sql,...a)=>DB.prepare(sql).bind(...a)
+ const guard=`SELECT s.uid,s.app,t.epoch FROM auth_sessions s JOIN users u ON u.id=s.uid JOIN devices d ON d.uid=s.uid AND d.device=s.device JOIN streams t ON t.uid=s.uid AND t.app=s.app WHERE s.token_hash=? AND s.csrf_hash=? AND s.app=? AND s.expires>unixepoch() AND u.active=1 AND d.revoked IS NULL`
+ const args=[await hash(cred.sid),await hash(cred.csrf),app]
+ if(req.method==='GET'){
+  const revision=u.searchParams.get('rev')
+  if(revision!==null&&!/^[1-9]\d{0,8}$/.test(revision))return json(400)
+  const row=await query(`SELECT g.uid,g.app,g.epoch,v.rev,v.created,v.digest,v.raw FROM (${guard}) g LEFT JOIN transfers v ON v.uid=g.uid AND v.app=g.app AND v.epoch=g.epoch AND (?=0 OR v.rev=?) ORDER BY v.rev DESC LIMIT 1`,...args,+revision,+revision).first()
+  if(!row)return json(401)
+  if(revision&&!row.rev)return json(404)
+  if(row.rev&&await hash(row.raw)!==row.digest)return json(503)
+  return json(200,{...row,rev:row.rev??0})
+ }
+ if(req.method!=='PUT')return json(405)
+ const b=await read(req,1000000)
+ if(b.uid!==user.uid||b.app!==app||!Number.isSafeInteger(b.rev)||b.rev<0||!Number.isSafeInteger(b.epoch)||typeof b.raw!=='string')return json(400)
+ let p
+ try{p=await preview(b.raw)}catch{return json(400)}
+ if(p.app!==app)return json(400)
+ const r=await query(`INSERT INTO transfers(uid,app,epoch,rev,raw,digest) SELECT uid,app,epoch,?,?,? FROM (${guard}) g WHERE g.epoch=? AND ?=coalesce((SELECT max(rev) FROM transfers v WHERE v.uid=g.uid AND v.app=g.app AND v.epoch=g.epoch),0) ON CONFLICT DO NOTHING`,b.rev+1,b.raw,p.digest,...args,b.epoch,b.rev).run()
+ return r.meta.changes===1?json(200,{rev:b.rev+1,digest:p.digest}):json(409)
+ }catch(e){return json(e.message==='size'?413:e instanceof SyntaxError?400:path==='/v1/callback'?403:503)}
+}
+export default {fetch:(req,env)=>route(req,env)}

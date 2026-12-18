@@ -183,3 +183,71 @@ test('development connection, two devices, growth and report rollback '+app,asyn
  db.exec("DROP TRIGGER failreport; UPDATE reports SET body='{}'")
  await assert.rejects(phone.view('day'),/503/)
 })
+
+import {route} from './worker.mjs'
+import {client,applyBackup} from './transfer.mjs'
+test('invitation through callback, two devices, transfer and rollback '+app,async()=>{
+ const {db,DB}=database(),origin='https://test.invalid',env={DB,ORIGIN:origin,APP:app,CLIENT_ID:'client'}
+ const keys=await crypto.subtle.generateKey({name:'RSASSA-PKCS1-v1_5',modulusLength:2048,publicExponent:new Uint8Array([1,0,1]),hash:'SHA-256'},true,['sign','verify'])
+ const jwk={...await crypto.subtle.exportKey('jwk',keys.publicKey),kid:'test',alg:'RS256'}
+ const {issueInvite}=await import('./invite.mjs')
+ const invite=await issueInvite(DB,'x@example.invalid')
+ assert.equal(db.prepare('SELECT token_hash FROM invitations').get().token_hash,await hash(invite))
+ async function device(code){
+  const jar=new Map()
+  let nonce
+  const provider={jwks:{keys:[jwk]},exchange:async()=>{
+   const now=Math.floor(Date.now()/1000),enc=v=>Buffer.from(JSON.stringify(v)).toString('base64url')
+   const raw=enc({alg:'RS256',kid:'test'})+'.'+enc({iss:'https://accounts.google.com',aud:'client',sub:'sub',email:'x@example.invalid',email_verified:true,nonce,iat:now,exp:now+60})
+   return raw+'.'+Buffer.from(await crypto.subtle.sign('RSASSA-PKCS1-v1_5',keys.privateKey,new TextEncoder().encode(raw))).toString('base64url')
+  }}
+  const request=async(path,options={})=>{
+   const cookie=[...jar].map(([k,v])=>k+'='+v).join('; ')
+   const r=await route(new Request(origin+path,{...options,headers:{origin,cookie,...options.headers}}),env,provider)
+   for(const v of r.headers.getSetCookie()){const [k,val]=v.split(';')[0].split('=');jar.set(k,val)}
+   return r
+  }
+  const api=client(app,request),login=await api.login(code),params=new URL(login.url).searchParams
+  nonce=params.get('nonce')
+  assert.equal((await request('/v1/callback?code=test&state='+params.get('state'))).status,303)
+  await api.init();return api
+ }
+ const pc=await device(invite),phone=await device(''),base=await pc.get(),raw=JSON.stringify(b)
+ assert.equal(base.rev,0)
+ await pc.push(base,raw)
+ const remote=await phone.get()
+ assert.equal(remote.raw,raw)
+ await assert.rejects(phone.push(base,raw),/409/)
+ const changed=structuredClone(b);(changed.study??changed.db).cards[card].note='phone'
+ const raw2=JSON.stringify(changed)
+ db.exec("CREATE TRIGGER failpush BEFORE INSERT ON transfers BEGIN SELECT RAISE(ABORT,'disk'); END;")
+ await assert.rejects(phone.push(remote,raw2),/503/)
+ assert.equal((await pc.get()).raw,raw)
+ db.exec('DROP TRIGGER failpush')
+ await phone.push(remote,raw2)
+ assert.equal((await pc.get(1)).raw,raw)
+ const second=await pc.get();assert.equal(second.raw,raw2)
+ let local=raw
+ const opts={app,remote:second,read:()=>local,restore:x=>{local=x}}
+ await assert.rejects(applyBackup({...opts,storage:{setItem(){throw Error('quota')}}}))
+ assert.equal(local,raw)
+ const values=new Map()
+ await applyBackup({...opts,storage:{setItem:(k,v)=>values.set(k,v),getItem:k=>values.get(k)}})
+ assert.equal(local,raw2);assert.equal([...values.values()][0],raw)
+ await phone.logout();await assert.rejects(phone.get(),/401/)
+ assert.equal((await pc.get()).rev,2)
+})
+test('received file through existing restore function '+app,async()=>{
+ const {applyBackup}=await import('./transfer.mjs')
+ const raw=JSON.stringify(b),remote={app,raw,rev:1,digest:await hash(raw)}
+ const store=new Map(),localStorage={getItem:k=>store.get(k)??null,setItem:(k,v)=>store.set(k,v),removeItem:k=>store.delete(k),get length(){return store.size},key:i=>[...store.keys()][i]}
+ const ctx={localStorage,sessionStorage:{removeItem(){}},mayWrite:()=>true,confirm:()=>true,alert:m=>{throw Error(m)},NN,PG:{clean:v=>v??{}},history:{replaceState(){}},location:{reload(){}},home(){},key:'kobuncho.1',savedRevisionRaw:null,validBackup:validators.backup,supportedVersion:validators.version,adapt:x=>x,byId:{'0-1':{sids:['a1']}},db:{},locked:false,unsavedAfterLock:false,clock:0,q:null,
+ validStudyShape:validators.study,defaults:[{file:'words.tsv'}],extras:{},packaged:{},validSessionData:()=>false,formats:{},prefix:'test:',customKey:'extra',bookKey:b=>b.file,studyRevisionRaw:null,roundRevisionRaw:null,customRevisionRaw:null,nnLocked:false,progressWriteLocked:false}
+ const name=app==='english'?'restoreStudy':'restore'
+ vm.runInNewContext(['recordObject','recordCount',...(app==='english'?['recordDay','commitProtectedBatch']:[])].map(extract).join('\n')+'\nasync '+extract(name),ctx)
+ const restore=async value=>{const input={files:[{text:async()=>value}]};await ctx[name](app==='english'?{target:input}:input)}
+ await applyBackup({app,remote,storage:localStorage,read:()=>raw,restore})
+ const result=JSON.parse(store.get(app==='english'?'test:study':'kobuncho.1'))
+ assert.equal(result.cards[card].note,'memo')
+ assert.deepEqual((result.cards[card].results??result.cards[card].scores)[sense].nn.recall,initial)
+})

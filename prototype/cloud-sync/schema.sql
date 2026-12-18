@@ -47,3 +47,6 @@ CREATE TRIGGER enroll_insert INSTEAD OF INSERT ON enroll BEGIN
  INSERT INTO redeem VALUES(NEW.uid,NEW.subject,NEW.email,NEW.invite);
  INSERT INTO start_session VALUES(NEW.uid,NEW.device,NEW.app,NEW.token_hash,NEW.csrf_hash,NEW.expires);
 END;
+
+-- Immutable snapshots, one writer wins at each revision.
+CREATE TABLE transfers(uid TEXT,app TEXT,epoch INTEGER,rev INTEGER CHECK(rev>0),raw TEXT NOT NULL CHECK(json_valid(raw)),digest TEXT NOT NULL,created INTEGER NOT NULL DEFAULT(unixepoch()),PRIMARY KEY(uid,app,epoch,rev),FOREIGN KEY(uid,app) REFERENCES streams(uid,app)) WITHOUT ROWID;

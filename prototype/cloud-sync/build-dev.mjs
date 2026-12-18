@@ -12,9 +12,30 @@ export function hook(english){
 export function build(html){
  const marker='function pgCapture('
  if(html.split(marker).length!==2||html.includes('connectDevelopmentReport'))throw Error('unexpected app')
- return html.replace(marker,hook(html.includes('bootEnglish()'))+marker)
+ const en=html.includes('bootEnglish()')
+ const button='<button class="wide" type="button" onclick="openNotebookSync()">端末間の同期</button>'
+ const at=en?'<button id="backup"':'<h3>学習記録</h3>'
+ if(!html.includes(at))throw Error('settings')
+ return html.replace(at,button+at).replace(marker,hook(en)+panel(en)+marker).replaceAll("navigator.serviceWorker.register('./sw.js', {scope:'./'})","Promise.resolve()")
 }
 if(process.argv[1]===new URL(import.meta.url).pathname){
  const root=resolve(process.argv[2]??'../..')
  writeFileSync(resolve(root,'sync-development.html'),build(readFileSync(resolve(root,'index.html'),'utf8')),{flag:'wx'})
+}
+
+function panel(english){
+ const read=english?`if(!mayWrite()||nnLocked||progressWriteLocked||!checkReviewJournal())throw Error('locked')
+ const saved={}
+ for(const b of books)saved[b.file]={marks:readProgress(b),history:readHistory(b)}
+ if(nnLocked||progressWriteLocked||corruptSavedRaw.size||roundSessionOnly||sessionStudyRecovery||resume&&!validSessionData(resume))throw Error('unsafe')
+ return JSON.stringify({format:'English-Notebook/2',study:db,saved,extras,round:resume,settings:{mode:format}})`:
+ `if(locked||!mayWrite()||!validBackup(db)||db.round&&!validRound(db.round))throw Error('locked')
+ return JSON.stringify({app:key,db})`
+ return `window.openNotebookSync=async()=>{
+ const {openPanel}=await import('./prototype/cloud-sync/transfer.mjs')
+ openPanel({app:'${english?'english':'kobun'}',read:()=>{${read}},restore:raw=>{
+ const input={files:[new File([raw],'records.json')],value:''}
+ return ${english?'restoreStudy({target:input})':'restore(input)'}
+ }})
+ };\n`
 }
