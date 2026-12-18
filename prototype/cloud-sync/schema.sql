@@ -24,3 +24,19 @@ CREATE TRIGGER accept_invitation INSTEAD OF INSERT ON redeem BEGIN
  SELECT RAISE(ABORT,'invite') WHERE changes()<>1;
  INSERT INTO users(id,issuer,subject) VALUES(NEW.uid,'https://accounts.google.com',NEW.subject);
 END;
+
+-- Phase 4: server-side OAuth state and durable legacy baseline archive.
+CREATE TABLE login_challenges(state_hash TEXT PRIMARY KEY NOT NULL,browser_hash TEXT NOT NULL,app TEXT NOT NULL CHECK(app IN('english','kobun')),nonce TEXT NOT NULL,verifier TEXT NOT NULL,expires INTEGER NOT NULL);
+CREATE VIEW start_session AS SELECT NULL AS uid,NULL AS device,NULL AS app,NULL AS token_hash,NULL AS csrf_hash,NULL AS expires WHERE 0;
+CREATE TRIGGER start_session_insert INSTEAD OF INSERT ON start_session BEGIN
+ SELECT RAISE(ABORT,'inactive') WHERE NOT EXISTS(SELECT 1 FROM users WHERE id=NEW.uid AND active=1);
+ INSERT INTO devices(uid,device) VALUES(NEW.uid,NEW.device) ON CONFLICT(uid,device) DO NOTHING;
+ SELECT RAISE(ABORT,'revoked') WHERE EXISTS(SELECT 1 FROM devices WHERE uid=NEW.uid AND device=NEW.device AND revoked IS NOT NULL);
+ INSERT INTO streams(uid,app) VALUES(NEW.uid,NEW.app) ON CONFLICT(uid,app) DO NOTHING;
+ INSERT INTO auth_sessions(token_hash,uid,device,app,csrf_hash,expires) VALUES(NEW.token_hash,NEW.uid,NEW.device,NEW.app,NEW.csrf_hash,NEW.expires);
+END;
+CREATE TABLE legacy_archives(uid TEXT,app TEXT,epoch INTEGER,digest TEXT NOT NULL,raw TEXT NOT NULL CHECK(json_valid(raw)),semantic_digest TEXT NOT NULL,created INTEGER NOT NULL DEFAULT(unixepoch()),PRIMARY KEY(uid,app,epoch,digest),FOREIGN KEY(uid,app) REFERENCES streams(uid,app)) WITHOUT ROWID;
+CREATE TABLE legacy_baselines(uid TEXT,app TEXT,epoch INTEGER,digest TEXT NOT NULL,PRIMARY KEY(uid,app,epoch),FOREIGN KEY(uid,app,epoch,digest) REFERENCES legacy_archives(uid,app,epoch,digest)) WITHOUT ROWID;
+CREATE TRIGGER baseline_guard BEFORE INSERT ON legacy_baselines BEGIN
+ SELECT RAISE(ABORT,'baseline conflict') WHERE NOT EXISTS(SELECT 1 FROM streams WHERE uid=NEW.uid AND app=NEW.app AND epoch=NEW.epoch AND head=0);
+END;

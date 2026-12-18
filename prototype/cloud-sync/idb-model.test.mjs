@@ -94,3 +94,40 @@ test('transport offline, auth failure, retried acknowledgement and conflict',asy
  assert.equal(await sendOne(q,async()=>new Response(null,{status:409})),'conflict')
  assert.equal(await q.packet(),null);assert.equal((await q.inspect()).items.at(-1).status,'conflict')
 })
+test('shadow integration abort preserves inbox, retry consumes once, racing projection cannot overwrite',async()=>{
+ const {project,emptyProjection,ENGINE}=await import('./projection.mjs')
+ const root=process.env.NOTEBOOK_TEST_ROOT||'../..'
+ const engine=readFileSync(root+'/adaptive-engine.js','utf8')
+ assert.equal(await hash(engine),ENGINE)
+ const NN=new Function(engine+';return NN')()
+ const q=await queue(),seed=emptyProjection('english',await hash('baseline'))
+ const payload={engine:ENGINE,day:20800,reviews:[{card:'word',sense:'訳',mode:'recall',ok:true,ratio:null,dates:[],weight:.5}]}
+ const body={id:'id',entity:'q1',kind:'grade',rev:1,deviceSeq:1,payload}
+ const e={...body,seq:1,digest:await hash(JSON.stringify(body))}
+ await q.receive({...scope,events:[e]})
+ const reducer=(s,events)=>project(NN,s,events)
+ // Inject commit failure specifically after the inspection and reduction.
+ await assert.rejects(q.integrate(seed,async(s,events)=>{const p=await reducer(s,events);failCommit=true;return p}))
+ let v=await q.inspect();assert.equal(v.inbox.length,1);assert.equal(v.projection,undefined)
+ const results=await Promise.allSettled([q.integrate(seed,reducer),q.integrate(seed,reducer)])
+ assert.equal(results.filter(x=>x.status==='fulfilled').length,1)
+ v=await q.inspect();assert.equal(v.inbox.length,0);assert.equal(v.projection.seq,1);assert.deepEqual(v.projection.days,{'20800':1})
+ await assert.rejects(q.stage(event,'before','after'))
+ const next={...body,id:'note',entity:'word',kind:'note',rev:1,deviceSeq:2,payload:{baseRev:0,value:'memo',deleted:false}}
+ await q.receive({...scope,events:[{...next,seq:2,digest:await hash(JSON.stringify(next))}]})
+ assert.equal(await q.integrate(seed,reducer),2)
+ const conflict={...next,id:'other',rev:2,deviceSeq:3}
+ await q.receive({...scope,events:[{...conflict,seq:3,digest:await hash(JSON.stringify(conflict))}]})
+ await assert.rejects(q.integrate(seed,reducer))
+ v=await q.inspect();assert.equal(v.projection.seq,2);assert.equal(v.inbox.length,1)
+})
+test('pull verifies scope and digest before durable cursor update',async()=>{
+ const {pullPage}=await import('./transport.mjs'),q=await queue()
+ const body={...event,id:'remote',deviceSeq:1},e={...body,seq:1,digest:await hash(JSON.stringify(body))}
+ const req=page=>async()=>Response.json(page)
+ assert.equal(await pullPage(q,scope,req({...scope,uid:'someone-else',events:[e]})),'invalid')
+ assert.equal(await pullPage(q,scope,req({...scope,events:[{...e,digest:'bad'}]})),'invalid')
+ assert.equal((await q.inspect()).cursor,0)
+ assert.equal(await pullPage(q,scope,req({...scope,events:[e]})),'received')
+ assert.equal((await q.inspect()).cursor,1)
+})

@@ -29,7 +29,7 @@ export async function openQueue(scope,name='notebook-sync-prototype'){
   if(!event||!['grade','note','alias','favorite','round'].includes(event.kind)||typeof event.entity!=='string'||! /^[a-zA-Z0-9_.:-]{1,128}$/.test(event.entity)||!nat(event.rev)||event.rev<1||!event.payload||typeof event.payload!=='object'||Array.isArray(event.payload)||Object.keys(event).some(k=>!['kind','entity','rev','payload'].includes(k)))throw Error('event')
   const [base,target]=await Promise.all([hash(before),hash(after)])
   return tx(s=>{
-   if(s.inbox.length||s.items.some(x=>['intent','ambiguous','conflict'].includes(x.status)))throw Error('pending intent')
+   if(s.projection||s.inbox.length||s.items.some(x=>['intent','ambiguous','conflict'].includes(x.status)))throw Error('pending intent')
    const e={...structuredClone(event),id:crypto.randomUUID(),deviceSeq:s.next++}
    if(new TextEncoder().encode(JSON.stringify(e)).length>30000)throw Error('event size')
    s.items.push({event:e,base,target,before,after,status:'intent'});return e.id
@@ -68,7 +68,22 @@ export async function openQueue(scope,name='notebook-sync-prototype'){
   // The inbox requires explicit integration/replay before more grading is allowed.
   return s.cursor
  })
- return {inspect,stage,recover,packet,acknowledge,conflict,receive,close:()=>db.close()}
+ // Shadow projection only; live app writes remain disabled until full reconciliation.
+ const integrate=async(seed,reducer)=>{
+  const before=await inspect()
+  if(before.items.some(x=>['ready','intent','ambiguous','conflict'].includes(x.status)))throw Error('pending changes')
+  const base=before.projection??seed
+  if(!base||base.app!==scope.app||!before.inbox.length||base.seq+before.inbox.length!==before.cursor||
+   before.inbox[0].seq!==base.seq+1)throw Error('projection gap')
+  const next=await reducer(structuredClone(base),structuredClone(before.inbox))
+  if(next.app!==scope.app||next.seq!==before.cursor||next.baselineDigest!==base.baselineDigest)throw Error('projection')
+  return tx(s=>{
+   if(JSON.stringify(s)!==JSON.stringify(before))throw Error('changed during integration')
+   s.projection=structuredClone(next);s.inbox=[]
+   return s.projection.seq
+  })
+ }
+ return {inspect,stage,recover,packet,acknowledge,conflict,receive,integrate,close:()=>db.close()}
 }
 // Prototype bridge: caller must prepare exact before/after bytes under the existing writer lease.
 export async function commitWithIntent(queue,{event,before,after,read,write}){
