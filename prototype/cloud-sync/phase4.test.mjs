@@ -344,3 +344,70 @@ test('expired auth cleanup and throttling preserve active sessions',async()=>{
  assert.equal((await req('records','GET')).status,200)
  assert.equal((await req('logout','POST')).status,200)
 })
+
+test('phase 11 shared DB: ten users, two apps, competing devices and 365 revisions',async()=>{
+ const {db,DB}=database(),origin='https://test.invalid',groups=[]
+ for(let i=0;i<10;i++){
+  const uid='member'+i
+  db.prepare("INSERT INTO users VALUES(?,'test',?,1,'member')").run(uid,uid)
+  for(const device of ['pc','phone'])db.prepare('INSERT INTO devices VALUES(?,?,NULL)').run(uid,device)
+  for(const target of ['english','kobun']){
+   db.prepare('INSERT INTO streams(uid,app) VALUES(?,?)').run(uid,target)
+   const clients=[]
+   for(const device of ['pc','phone']){
+    const sid=await hash(uid+target+device),csrf=await hash('proof'+sid)
+    db.prepare('INSERT INTO auth_sessions VALUES(?,?,?,?,?,unixepoch()+600)').run(await hash(sid),uid,device,target,await hash(csrf))
+    const api=client(target,(path,o)=>route(new Request(origin+path,{...o,headers:{...o.headers,origin,cookie:'__Host-sync='+sid+'; __Host-proof='+csrf}}),{DB,ORIGIN:origin,APP:target}))
+    assert.equal(await api.init(),uid)
+    clients.push(api)
+   }
+   const raw=n=>{
+    const item={note:uid+'・'+target+'・学習📚'+n}
+    return JSON.stringify(target==='english'?{format:'English-Notebook/2',study:{cards:{one:item},daily:{},target:10,rate:.9},saved:{},extras:{}}:{app:'kobuncho.1',db:{cards:{'0-1':item},days:{},stats:[],tab:0,mode:1}})
+   }
+   groups.push({uid,target,clients,raw,expected:[]})
+  }
+ }
+ await Promise.all(groups.map(async({clients,raw,expected})=>{
+  const bases=await Promise.all(clients.map(c=>c.get()))
+  const results=await Promise.allSettled(clients.map((c,i)=>c.push(bases[i],raw('first'+i))))
+  assert.equal(results.filter(r=>r.status==='fulfilled').length,1)
+  assert.match(results.find(r=>r.status==='rejected').reason.message,/^409$/)
+  expected.push(raw('first'+results.findIndex(r=>r.status==='fulfilled')))
+  for(let rev=2;rev<=12;rev++){
+   const c=clients[rev%2],base=await c.get()
+   assert.equal(base.raw,expected.at(-1))
+   await c.confirmBase(base)
+   assert.equal((await c.push(base,raw(rev))).rev,rev)
+   expected.push(raw(rev))
+  }
+ }))
+ // Seed older-to-newer daily fixtures directly, without bypassing API limits in production.
+ const insert=db.prepare('INSERT INTO transfers(uid,app,epoch,rev,raw,digest,created) VALUES(?,?,1,?,?,?,unixepoch()-?)')
+ for(const {uid,target,expected,raw} of groups){
+  db.prepare('UPDATE transfers SET created=unixepoch()-(365-rev)*86400 WHERE uid=? AND app=?').run(uid,target)
+  for(let n=13;n<=365;n++){
+   const value=raw(n)
+   insert.run(uid,target,n,value,await hash(value),(365-n)*86400)
+   expected.push(value)
+  }
+ }
+ const upgrade=readFileSync(new URL('./upgrade-10.sql',import.meta.url),'utf8')
+ db.exec('DELETE FROM transfer_usage')
+ db.exec(upgrade);db.exec(upgrade)
+ for(const {uid,target,expected,clients} of groups){
+  const rows=db.prepare('SELECT raw,digest FROM transfers WHERE uid=? AND app=? ORDER BY rev').all(uid,target)
+  assert.deepEqual(rows.map(r=>r.raw),expected)
+  for(const r of rows)assert.equal(r.digest,await hash(r.raw))
+  const bytes=expected.reduce((sum,v)=>sum+Buffer.byteLength(v),0)
+  for(const c of clients){
+   const latest=await c.get()
+   assert.equal(latest.used,bytes)
+   assert.equal(latest.raw,expected.at(-1))
+   assert.equal((await c.get(1)).raw,expected[0])
+  }
+ }
+ assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(),[])
+ assert.equal(db.prepare('PRAGMA integrity_check').get().integrity_check,'ok')
+ db.close()
+})
