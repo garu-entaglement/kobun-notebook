@@ -89,3 +89,51 @@ test('cancelled restore and failed checkpoint do not unlock upload',async()=>{
  await assert.rejects(applyBackup({...opts,restore:(_,done)=>done()}),/checkpoint/)
  assert.equal(direction(s,remote,'edit'),'diverged')
 })
+
+test('panel blocks oversized sends, preserves exports and requires refresh after 507 '+app,async t=>{
+ const {openPanel}=await import('./transfer.mjs')
+ const local=storage(),{ctx}=await boot('file:///tmp/sync-development.html',local,navigator.locks,
+  build(html).replace("await import('./prototype/cloud-sync/transfer.mjs')","window.adapter"))
+ ctx.adapter={openPanel:opts=>ctx.panel=opts}
+ await ctx.openNotebookSync()
+ const original=ctx.panel.read(),nodes=[],exports=[]
+ let quota=1,puts=0,confirmed=0
+ const document={body:{append(){}},createElement(tag){
+  const n={tag,style:{},append(){},showModal(){},setAttribute(k,v){this[k]=v},
+   click(){exports.push(requireBlob(this.href))}}
+  nodes.push(n);return n
+ }}
+ const {resolveObjectURL:requireBlob}=await import('node:buffer')
+ const fakeFetch=async(path,o)=>{
+  if(o.method==='PUT'){puts++;return Response.json({},{status:507})}
+  return Response.json(path==='/v1/session'?{uid:'test',app,csrf:'test'}:{uid:'test',app,epoch:1,rev:0,quota,used:0})
+ }
+ for(const [k,value] of Object.entries({document,localStorage:local,fetch:fakeFetch,confirm:()=>{confirmed++;return true}})){
+  const old=Object.getOwnPropertyDescriptor(globalThis,k)
+  Object.defineProperty(globalThis,k,{value,configurable:true})
+  t.after(()=>old?Object.defineProperty(globalThis,k,old):delete globalThis[k])
+ }
+ openPanel(ctx.panel)
+ await new Promise(resolve=>setImmediate(resolve))
+ const status=()=>nodes.find(n=>n.role==='status').textContent
+ const click=label=>nodes.find(n=>n.textContent===label).onclick()
+ const send=()=>click('この端末の記録を送る')
+ assert.match(status(),/空き容量が足りません/)
+ await send()
+ assert.match(status(),/送信していません/)
+ assert.equal(puts,0);assert.equal(confirmed,0)
+ assert.equal(local.getItem('sync-owner:'+app),null)
+ await click('端末の記録を書き出す')
+ quota=67108864
+ await click('共有版を再取得')
+ assert.match(status(),/回保存できます/)
+ await send()
+ assert.match(status(),/共有履歴の容量上限/)
+ await send()
+ assert.match(status(),/再取得/)
+ assert.equal(puts,1);assert.equal(confirmed,1)
+ await click('端末の記録を書き出す')
+ assert.equal(exports.length,2)
+ for(const blob of exports)assert.equal(await blob.text(),original)
+ assert.equal(ctx.panel.read(),original)
+})
