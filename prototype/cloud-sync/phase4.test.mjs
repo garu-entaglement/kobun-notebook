@@ -301,3 +301,46 @@ test('phase 8 upgrade keeps data and grants no implicit confirmations',()=>{
  assert.equal(db.prepare('SELECT count(*) n FROM device_bases').get().n,0)
  assert.equal(db.prepare('SELECT raw FROM transfers').get().raw,'{}')
 })
+
+test('capacity, rollback, migration and isolation '+app,async()=>{
+ const {db,DB,c,other}=await setupArchives(app)
+ const raw=JSON.stringify(b)+' ',size=Buffer.byteLength(raw),origin='https://test.invalid'
+ const env={DB,APP:app,ORIGIN:origin,TRANSFER_LIMIT_BYTES:size}
+ const make=cred=>client(app,(path,o)=>route(new Request(origin+path,{...o,headers:{...o.headers,origin,cookie:'__Host-sync='+cred.sid+'; __Host-proof='+cred.csrf}}),env))
+ const a=make(c),z=make(other);await a.init();await z.init()
+ const base=await a.get()
+ db.exec("CREATE TRIGGER broken BEFORE INSERT ON transfer_usage BEGIN SELECT RAISE(ABORT,'disk'); END;")
+ await assert.rejects(a.push(base,raw),/503/)
+ assert.equal((await a.get()).rev,0)
+ db.exec('DROP TRIGGER broken')
+ const saved=await a.push(base,raw)
+ assert.equal(saved.used,size)
+ await a.confirmBase(saved)
+ await assert.rejects(a.push(saved,raw.trim()),/507/)
+ assert.equal((await a.get(1)).raw,raw)
+ assert.equal((await z.get()).used,0)
+ await z.push(await z.get(),raw)
+ db.exec('DROP TRIGGER transfer_account; DROP TABLE transfer_usage')
+ const sql=readFileSync(new URL('./upgrade-10.sql',import.meta.url),'utf8')
+ db.exec(sql);db.exec(sql)
+ assert.equal((await a.get()).used,size)
+ assert.equal((await z.get()).used,size)
+ assert.equal((await a.get()).rev,1)
+})
+test('expired auth cleanup and throttling preserve active sessions',async()=>{
+ const {db,DB,c}=await setupArchives(app)
+ const origin='https://test.invalid',env={DB,APP:app,ORIGIN:origin,CLIENT_ID:'test'}
+ db.exec("INSERT INTO login_challenges VALUES('old','x','english','n','v',0);INSERT INTO auth_sessions VALUES('old','a','pc','english','x',0)")
+ const req=(path,method)=>route(new Request(origin+'/v1/'+path,{method,headers:{origin,'x-notebook':'1','x-csrf':c.csrf,cookie:'__Host-sync='+c.sid+'; __Host-proof='+c.csrf},body:method==='GET'?undefined:'{}'}),env)
+ assert.equal((await req('login','POST')).status,200)
+ assert.equal(db.prepare('SELECT count(*) n FROM auth_sessions').get().n,2)
+ assert.equal(db.prepare('SELECT count(*) n FROM login_challenges').get().n,1)
+ for(const [action,subject,limit] of [['login','all',60],['write','a',30]]){
+  for(const offset of [0,1])db.prepare('INSERT OR REPLACE INTO request_windows VALUES(?,?,?,unixepoch()/60+?,?)').run(app,action,subject,offset,limit)
+ }
+ const denied=await req('login','POST')
+ assert.equal(denied.status,429);assert.equal(denied.headers.get('Retry-After'),'60')
+ assert.equal((await req('records','PUT')).status,429)
+ assert.equal((await req('records','GET')).status,200)
+ assert.equal((await req('logout','POST')).status,200)
+})

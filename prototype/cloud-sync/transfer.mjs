@@ -85,7 +85,7 @@ export function openPanel(options){
  async function run(fn){
   if(busy)return
   busy=true
-  try{await fn()}catch(e){status.textContent=({'checkpoint':'記録の確定後に同期版を保存できませんでした。共有版を再確認してください。','401':'ログインしてください。','409':'別端末で更新されました。再取得して内容を確認してください。','413':'記録が大きすぎます。ファイルで書き出してください。'})[e.message]||'処理を確認できません。再取得してから記録を確認してください。'}
+  try{await fn()}catch(e){status.textContent=({'429':'操作が集中しています。1分後に再試行してください。','507':'共有履歴の容量上限です。端末に書き出してください。以前の共有版は残っています。','checkpoint':'記録の確定後に同期版を保存できませんでした。共有版を再確認してください。','401':'ログインしてください。','409':'別端末で更新されました。再取得して内容を確認してください。','413':'記録が大きすぎます。ファイルで書き出してください。'})[e.message]||'処理を確認できません。再取得してから記録を確認してください。'}
   finally{busy=false}
  }
  async function refresh(){
@@ -95,6 +95,7 @@ export function openPanel(options){
   if(mode==='send')await api.confirmBase(current)
   status.style.whiteSpace='pre-line'
   status.textContent='端末　'+describe(raw)+'\n'+(current.rev?'共有版 '+current.rev+'　'+describe(current.raw)+'\n'+new Date(current.created*1000).toLocaleString('ja-JP'):'共有記録はまだありません。')+
+    (current.quota?'\n共有履歴の使用率 '+Math.floor(current.used*100/current.quota)+'%'+(current.used>=current.quota*.8?'　残り容量が少なくなっています。':''):'')+
     (mode==='diverged'?'\n共有版を取り込むまで送信は保留します。端末の記録は取り込み前に退避します。':mode==='same'?'\n記録は一致しています。':'')
  }
  function signIn(){
