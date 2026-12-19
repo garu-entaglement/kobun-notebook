@@ -411,3 +411,41 @@ test('phase 11 shared DB: ten users, two apps, competing devices and 365 revisio
  assert.equal(db.prepare('PRAGMA integrity_check').get().integrity_check,'ok')
  db.close()
 })
+
+test('phase 12 exact UTF-8 wire boundary and readable history after rejection '+app,async()=>{
+ const {capacity}=await import('./transfer.mjs')
+ const {db,DB,c}=await setupArchives(app),origin='https://test.invalid'
+ const env={DB,APP:app,ORIGIN:origin}
+ let actual
+ const api=client(app,(path,o)=>{
+  if(o.method==='PUT')actual=Buffer.byteLength(o.body)
+  return route(new Request(origin+path,{...o,headers:{...o.headers,origin,cookie:'__Host-sync='+c.sid+'; __Host-proof='+c.csrf}}),env)
+ })
+ await api.init()
+ const first=await api.push(await api.get(),JSON.stringify(b))
+ await api.confirmBase(first)
+ const base=await api.get()
+ const sample=structuredClone(b)
+ const entry=(sample.study??sample.db).cards[card]
+ entry.note='学習📚"\n'.repeat(30000)
+ const padding=1000000-capacity(base,JSON.stringify(sample)).wire
+ assert.ok(padding>0)
+ entry.note+='a'.repeat(padding)
+ const raw=JSON.stringify(sample),bytes=Buffer.byteLength(raw)
+ const exact={...base,quota:base.used+bytes}
+ assert.deepEqual(capacity(exact,raw),{bytes,wire:1000000,copies:1,error:null})
+ assert.equal(capacity({...exact,quota:exact.quota-1},raw).error,'507')
+ assert.equal(capacity(base,raw+' ').error,'413')
+ await assert.rejects(api.push(base,raw+' '),/^Error: 413$/)
+ assert.equal(actual,1000001)
+ assert.equal((await api.get()).used,base.used)
+ env.TRANSFER_LIMIT_BYTES=exact.quota
+ const second=await api.push(base,raw)
+ assert.equal(actual,1000000)
+ await api.confirmBase(second)
+ await assert.rejects(api.push(second,JSON.stringify(b)),/507/)
+ assert.equal((await api.get(1)).raw,JSON.stringify(b))
+ assert.equal((await api.get(2)).raw,raw)
+ assert.equal((await api.get()).used,exact.quota)
+ db.close()
+})

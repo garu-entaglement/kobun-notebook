@@ -1,4 +1,21 @@
 import {hash,preview} from './common.mjs'
+function payload({uid,app,epoch,rev,digest},raw){
+ return {uid,app,epoch,rev,raw,parent:digest}
+}
+export function capacity(base,raw){
+ const size=value=>new TextEncoder().encode(value).length
+ const bytes=size(raw),wire=size(JSON.stringify(payload(base,raw)))
+ const remaining=base.quota?Math.max(0,base.quota-base.used):null
+ const copies=remaining===null||!bytes?null:Math.floor(remaining/bytes)
+ return {bytes,wire,copies,error:wire>1000000?'413':copies===0?'507':null}
+}
+function capacityText(base,raw){
+ const {bytes,wire,copies,error}=capacity(base,raw)
+ const fmt=n=>n.toLocaleString('ja-JP')
+ return '\n記録 '+fmt(bytes)+' B　送信量 '+fmt(wire)+' / 1,000,000 B'+
+  (error==='413'?'\n1回の送信上限を超えています。':error==='507'?'\n共有履歴の空き容量が足りません。':
+   copies===null?'':'\n同じ記録サイズならあと約'+fmt(copies)+'回保存できます。')
+}
 export function client(app,request=fetch){
  let session
  async function call(path,method='GET',body){
@@ -24,7 +41,7 @@ export function client(app,request=fetch){
    if(base.app!==app)throw Error('scope')
    // Resolve an uncertain response by matching the exact newly committed revision.
    let ack
-   try{ack=await call('records','PUT',{uid,app,epoch,rev,raw,parent:base.digest})}
+   try{ack=await call('records','PUT',payload(base,raw))}
    catch(error){
     if(!(error instanceof TypeError||error instanceof SyntaxError||error.message==='503'))throw error
     let stored
@@ -96,6 +113,7 @@ export function openPanel(options){
   status.style.whiteSpace='pre-line'
   status.textContent='端末　'+describe(raw)+'\n'+(current.rev?'共有版 '+current.rev+'　'+describe(current.raw)+'\n'+new Date(current.created*1000).toLocaleString('ja-JP'):'共有記録はまだありません。')+
     (current.quota?'\n共有履歴の使用率 '+Math.floor(current.used*100/current.quota)+'%'+(current.used>=current.quota*.8?'　残り容量が少なくなっています。':''):'')+
+    capacityText(current,raw)+
     (mode==='diverged'?'\n共有版を取り込むまで送信は保留します。端末の記録は取り込み前に退避します。':mode==='same'?'\n記録は一致しています。':'')
  }
  function signIn(){
@@ -127,6 +145,10 @@ export function openPanel(options){
    const mode=direction(localStorage,current,raw)
    if(mode==='diverged'){status.textContent='送信を停止しました。端末の記録を書き出し、共有版と比較してください。';return}
    if(mode==='same'){bind();remember(localStorage,current);await api.confirmBase(current);status.textContent='共有版とこの端末の記録は一致しています。';return}
+   if(capacity(current,raw).error){
+    status.textContent=capacityText(current,raw)+'\n送信していません。端末の記録を書き出してください。容量を再確認するには共有版を再取得してください。'
+    return
+   }
    if(!confirm('この端末の記録を新しい共有版として保存しますか？ 以前の版も残ります。'))return
    bind()
    if(raw!==read())throw Error('changed')
