@@ -137,3 +137,40 @@ test('panel blocks oversized sends, preserves exports and requires refresh after
  for(const blob of exports)assert.equal(await blob.text(),original)
  assert.equal(ctx.panel.read(),original)
 })
+
+for(const scenario of ['session','binding','pending','removed']){
+ test('panel stops on owner change '+app+' '+scenario,async t=>{
+  const {openPanel}=await import('./transfer.mjs')
+  const local=storage(),nodes=[],key='sync-owner:'+app
+  local.setItem(key,'alice')
+  let reads=0,downloads=0,puts=0,uid='alice',pending=false
+  const document={body:{append(){}},createElement(){
+   const n={style:{},append(){},showModal(){},setAttribute(k,v){this[k]=v},click(){downloads++}}
+   nodes.push(n);return n
+  }}
+  const fetch=async(path,o)=>{
+   if(o.method==='PUT')puts++
+   if(path==='/v1/session')return Response.json({uid,app,csrf:'proof'})
+   if(pending)local.setItem(key,'bob')
+   return Response.json({uid,app,rev:0,epoch:1,used:0,quota:67108864})
+  }
+  for(const [k,value] of Object.entries({document,localStorage:local,fetch,confirm:()=>true})){
+   const old=Object.getOwnPropertyDescriptor(globalThis,k)
+   Object.defineProperty(globalThis,k,{value,configurable:true})
+   t.after(()=>old?Object.defineProperty(globalThis,k,old):delete globalThis[k])
+  }
+  openPanel({app,read(){reads++;return JSON.stringify(eng?{study:{cards:{}},saved:{}}:{db:{cards:{},days:{}}})}})
+  await new Promise(resolve=>setImmediate(resolve))
+  assert.equal(reads,1)
+  const click=label=>nodes.find(n=>n.textContent===label).onclick()
+  if(scenario==='session')uid='bob'
+  if(scenario==='binding')local.setItem(key,'bob')
+  if(scenario==='removed')local.removeItem(key)
+  if(scenario==='pending'){pending=true;await click('共有版を再取得')}
+  await click('端末の記録を書き出す')
+  assert.match(nodes.find(n=>n.role==='status').textContent,/利用者情報が変わりました/)
+  uid='alice';local.setItem(key,'alice')
+  await click('この端末の記録を送る')
+  assert.deepEqual([reads,downloads,puts],[1,0,0])
+ })
+}

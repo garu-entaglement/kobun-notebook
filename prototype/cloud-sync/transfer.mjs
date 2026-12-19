@@ -86,7 +86,7 @@ export async function applyBackup({app,remote,read,restore,storage=localStorage}
  return committed
 }
 export function openPanel(options){
- const {app,read}=options,api=client(app),dlg=document.createElement('dialog')
+ const {app}=options,dlg=document.createElement('dialog')
  dlg.style.cssText='max-width:min(92vw,440px);box-sizing:border-box;border-radius:20px;padding:22px;color:inherit;background:var(--panel,Canvas);border:1px solid #8887'
  document.body.append(dlg)
  const el=(tag,t)=>{const n=document.createElement(tag);n.textContent=t;dlg.append(n);return n}
@@ -95,6 +95,33 @@ export function openPanel(options){
  status.setAttribute('role','status')
  let current,busy=false,owner
  const binding='sync-owner:'+app
+ let invalid=false,bound=false
+ function invalidate(){
+  invalid=true
+  current=null
+  status.textContent='利用者情報が変わりました。同期画面を閉じて利用者を確認してください。'
+ }
+ function checkOwner(){
+  const id=localStorage.getItem(binding)
+  if(invalid||(id!==null&&id!==owner)||(bound&&id===null))throw Error('account')
+  if(id!==null)bound=true
+ }
+ function changed(e){
+  if(owner&&(e.key===null||e.key===binding&&e.newValue!==owner))invalidate()
+ }
+ const read=()=>{checkOwner();return options.read()}
+ const api=client(app,async(path,opts)=>{
+  if(path.startsWith('/v1/records'))checkOwner()
+  const response=await fetch(path,opts)
+  if(path.startsWith('/v1/records'))checkOwner()
+  return response
+ })
+ const guarded=(label,fn)=>action(label,async()=>{
+  checkOwner()
+  if(await api.init()!==owner)throw Error('account')
+  checkOwner()
+  return fn()
+ })
  const action=(label,fn)=>{
   const b=el('button',label);b.style.cssText='display:block;width:100%;margin:10px 0;min-height:44px'
   b.onclick=()=>run(fn);return b
@@ -103,6 +130,7 @@ export function openPanel(options){
   if(busy)return
   busy=true
   try{await fn()}catch(e){
+   if(invalid||['scope','account','403'].includes(e.message)){invalidate();return}
    if(['409','507','401'].includes(e.message))current=null
    status.textContent={'refresh':'共有版を再取得してから操作してください。'}[e.message]||({'429':'操作が集中しています。1分後に再試行してください。','507':'共有履歴の容量上限です。端末に書き出してください。以前の共有版は残っています。再送前に共有版を再取得してください。','checkpoint':'記録の確定後に同期版を保存できませんでした。共有版を再確認してください。','401':'ログインしてください。','409':'別端末で更新されました。再取得して内容を確認してください。','413':'記録が大きすぎます。ファイルで書き出してください。'})[e.message]||'処理を確認できません。再取得してから記録を確認してください。'}
   finally{busy=false}
@@ -112,6 +140,7 @@ export function openPanel(options){
   current=await api.get()
   const raw=read(),mode=direction(localStorage,current,raw)
   if(mode==='send')await api.confirmBase(current)
+  checkOwner()
   status.style.whiteSpace='pre-line'
   status.textContent='端末　'+describe(raw)+'\n'+(current.rev?'共有版 '+current.rev+'　'+describe(current.raw)+'\n'+new Date(current.created*1000).toLocaleString('ja-JP'):'共有記録はまだありません。')+
     (current.quota?'\n共有履歴の使用率 '+Math.floor(current.used*100/current.quota)+'%'+(current.used>=current.quota*.8?'　残り容量が少なくなっています。':''):'')+
@@ -122,7 +151,9 @@ export function openPanel(options){
   const code=el('input','');code.type='password';code.placeholder='初回のみ招待コード';code.autocomplete='off'
   action('Googleでログイン',async()=>{const r=await api.login(code.value.trim());location.assign(r.url)})
  }
- dlg.onclose=()=>dlg.remove();dlg.showModal()
+ globalThis.addEventListener?.('storage',changed)
+ dlg.onclose=()=>{invalid=true;globalThis.removeEventListener?.('storage',changed);dlg.remove()}
+ dlg.showModal()
  run(async()=>{
   try{owner=await api.init();el('small','利用者 '+owner.slice(0,8))}
   catch(e){if(e.message!=='401')throw e;status.textContent='初回は招待コードが必要です。';signIn();return}
@@ -131,17 +162,20 @@ export function openPanel(options){
    status.textContent='このブラウザには別の利用者の記録があります。別のブラウザプロファイルを使ってください。';return
   }
   const bind=()=>{
+   checkOwner()
    const old=localStorage.getItem(binding)
    if(old&&old!==owner)throw Error('account')
    localStorage.setItem(binding,owner)
+   bound=true
+   checkOwner()
   }
   el('p','手動同期です。学習記録、メモ、追加教材、中断記録をまとめて扱います。')
-  action('共有版を再取得',refresh)
-  action('端末の記録を書き出す',()=>{
+  guarded('共有版を再取得',refresh)
+  guarded('端末の記録を書き出す',()=>{
    const a=document.createElement('a')
    a.href=URL.createObjectURL(new Blob([read()],{type:'application/json'}));a.download=app+'-local.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000)
   })
-  action('この端末の記録を送る',async()=>{
+  guarded('この端末の記録を送る',async()=>{
    if(!current)throw Error('refresh')
    const raw=read()
    const mode=direction(localStorage,current,raw)
@@ -157,27 +191,29 @@ export function openPanel(options){
    if(mode==='send')await api.confirmBase(current)
    if(read()!==raw||direction(localStorage,current,raw)!==mode)throw Error('changed')
    const saved=await api.push(current,raw)
+   checkOwner()
    try{remember(localStorage,saved)}catch{throw Error('checkpoint')}
    await api.confirmBase(saved)
    await refresh()
   })
-  action('共有版を取り込む',async()=>{
+  guarded('共有版を取り込む',async()=>{
    if(!current?.rev)return
    const next=await api.get()
    if(next.epoch!==current.epoch||next.rev!==current.rev||next.digest!==current.digest)throw Error('409')
    if(!confirm('端末の記録を退避して共有版を読み込みますか？ 自動合算は行いません。'))return
    bind()
-   const ok=await applyBackup({...options,remote:next})
+   const ok=await applyBackup({...options,read,remote:next})
    if(ok)await api.confirmBase(next)
    status.textContent=ok?'共有版 '+next.rev+' を取り込みました。':'取り込みは確定していません。'
   })
-  action('以前の共有版を書き出す',async()=>{
+  guarded('以前の共有版を書き出す',async()=>{
    const n=prompt('保存する版番号',String(current?.rev||1));if(!n||!/^[1-9]\d*$/.test(n))return
    const r=await api.get(n),a=document.createElement('a')
+   checkOwner()
    a.href=URL.createObjectURL(new Blob([r.raw],{type:'application/json'}));a.download=app+'-'+n+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000)
   })
-  action('取り込み前の退避を書き出す',async()=>{
-   if(await api.init()!==owner||localStorage.getItem(binding)!==owner)throw Error('account')
+  guarded('取り込み前の退避を書き出す',async()=>{
+   if(localStorage.getItem(binding)!==owner)throw Error('account')
    const keys=Object.keys(localStorage).filter(k=>k.startsWith('sync-safe:'+app+':'+owner+':')).sort()
    if(!keys.length){status.textContent='退避はまだありません。';return}
    const i=Number(prompt('退避を選択（1〜'+keys.length+'）',String(keys.length)))-1
